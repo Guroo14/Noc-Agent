@@ -901,6 +901,31 @@ Respond in Georgian (ქართული), keeping technical terms in English:
     // ============================================================================
     // 8. MAIN APPLICATION
     // ============================================================================
+    // Dashboard screenshots are sent as Gemini inline_data (not persisted to localStorage).
+    const DASHBOARD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+    const DASHBOARD_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+    function readDashboardImage(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !DASHBOARD_IMAGE_TYPES.has(file.type)) {
+          reject(new Error('გამოიყენეთ PNG, JPG ან WebP ფორმატის სურათი.'));
+          return;
+        }
+        if (file.size > DASHBOARD_IMAGE_MAX_BYTES) {
+          reject(new Error('ფაილის ზომა არ უნდა აღემატებოდეს 8 MB-ს.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('სურათის წაკითხვა ვერ მოხერხდა.'));
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+          if (!match) return reject(new Error('სურათის ფორმატი ვერ დამუშავდა.'));
+          resolve({ name: file.name || 'dashboard screenshot', mimeType: match[1], base64: match[2], preview: dataUrl });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     function App() {
       const [workspaceView, setWorkspaceView] = useState('console');
       const [activeModeId, setActiveModeId] = useState('general_chat');
@@ -925,6 +950,21 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       });
 
       const [inputText, setInputText] = useState('');
+      const [dashboardImage, setDashboardImage] = useState(null);
+      const [imageError, setImageError] = useState('');
+      const [imageDragOver, setImageDragOver] = useState(false);
+      const dashboardFileInputRef = useRef(null);
+      const addDashboardImage = async file => {
+        if (!file) return;
+        try {
+          const loaded = await readDashboardImage(file);
+          setDashboardImage(loaded);
+          setImageError('');
+        } catch (error) {
+          setImageError(error.message);
+        }
+      };
+
       const [chatHistory, setChatHistory] = useState([]);
       const [response, setResponse] = useState('');
       const [detectedModeBadge, setDetectedModeBadge] = useState('');
@@ -1088,7 +1128,8 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
       const handleAnalyze = async (overridePrompt = null, overrideModeId = null) => {
         const rawInput = overridePrompt !== null ? overridePrompt : inputText;
-        if (!rawInput.trim()) return;
+        const attachedImage = overridePrompt === null ? dashboardImage : null;
+        if (!rawInput.trim() && !attachedImage) return;
         if (!apiKey.trim()) {
           setSettingsOpen(true);
           setErrorMsg('გთხოვთ შეიყვანოთ Gemini API Key პარამეტრების ფანჯარაში.');
@@ -1120,16 +1161,24 @@ Respond in Georgian (ქართული), keeping technical terms in English:
           ? 'You are a helpful AI assistant. Reply naturally in Georgian unless the user requests another language. Answer greetings briefly and conversationally. Do not force NOC reports, Jira comments, or an eight-section template. Never invent internal company facts.'
           : buildSystemPrompt(strictKBMode, getGeorgianReportGreeting(new Date()));
         const fullPrompt = `[MODE]: ${targetMode.name}\n[ENV]: ${environment}\n[COMPANY KNOWLEDGE BASE]:\n${ragContext}\n\n[INPUT]:\n${sanitized}`;
+        const imageInstruction = 'გააანალიზე მიმაგრებული დეშბორდის Screenshot: აღწერე ხილული Panels, მეტრიკები, დროის დიაპაზონი, უცნაური პიკები და შესაძლო პრობლემები. არ გამოიგონო წაუკითხავი რიცხვები; მიუთითე რა ვერ ჩანს და რა დამატებითი შემოწმებაა საჭირო.';
+        const userText = isGeneralChat
+          ? (sanitized || 'გთხოვ, გააანალიზე ეს დეშბორდი.')
+          : (fullPrompt + (attachedImage ? `\n\n[SCREENSHOT TASK]: ${imageInstruction}` : ''));
+        const userParts = [{ text: attachedImage && isGeneralChat ? `${userText}\n\n${imageInstruction}` : userText }];
+        if (attachedImage) userParts.push({ inline_data: { mime_type: attachedImage.mimeType, data: attachedImage.base64 } });
         const contents = isGeneralChat
-          ? [...chatHistory.slice(-8), { role: 'user', parts: [{ text: sanitized }] }]
-          : [{ role: 'user', parts: [{ text: fullPrompt }] }];
+          ? [...chatHistory.slice(-8), { role: 'user', parts: userParts }]
+          : [{ role: 'user', parts: userParts }];
 
         try {
           const text = await callGeminiStandalone(
             { contents, systemInstruction: { parts: [{ text: sysPrompt }] } },
             apiKey
           );
-          if (isGeneralChat) setChatHistory(previous => [...previous, { role: 'user', parts: [{ text: sanitized }] }, { role: 'model', parts: [{ text }] }].slice(-12));
+          // Keep only text in chat history: screenshots are single-turn uploads.
+          if (isGeneralChat) setChatHistory(previous => [...previous, { role: 'user', parts: [{ text: userText }] }, { role: 'model', parts: [{ text }] }].slice(-12));
+          if (attachedImage) setDashboardImage(null);
           setResponse(text);
         } catch (err) {
           setErrorMsg(err.message);
@@ -1390,10 +1439,39 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   )}
 
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-                    <textarea rows={5} value={inputText} onChange={e => setInputText(e.target.value)} placeholder={currentMode.placeholder} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-sm font-mono text-slate-100" />
+                    <textarea rows={5} value={inputText} onChange={e => setInputText(e.target.value)} onPaste={e => {
+                      const pasted = Array.from(e.clipboardData?.items || []).find(item => item.kind === 'file' && item.type.startsWith('image/'));
+                      if (pasted) { e.preventDefault(); addDashboardImage(pasted.getAsFile()); }
+                    }} placeholder={currentMode.placeholder} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-sm font-mono text-slate-100" />
+                    <div
+                      onDragOver={e => { e.preventDefault(); setImageDragOver(true); }}
+                      onDragLeave={e => { e.preventDefault(); setImageDragOver(false); }}
+                      onDrop={e => { e.preventDefault(); setImageDragOver(false); addDashboardImage(e.dataTransfer?.files?.[0]); }}
+                      className={`rounded-xl border border-dashed p-3 ${imageDragOver ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-700 bg-slate-950/60'}`}
+                    >
+                      <input ref={dashboardFileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => { addDashboardImage(e.target.files?.[0]); e.target.value = ''; }} />
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-xs text-slate-300">
+                          <Upload className="w-4 h-4 text-cyan-400" />
+                          <span>Grafana / Tableau Screenshot — PNG, JPG, WebP (მაქს. 8 MB). შეგიძლია ჩააგდო ან Ctrl+V-ით ჩასვა.</span>
+                        </div>
+                        <button type="button" disabled={isLoading} onClick={() => dashboardFileInputRef.current?.click()} className="px-3 py-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 text-xs font-semibold disabled:opacity-50">📷 ფოტოს დამატება</button>
+                      </div>
+                      {dashboardImage && (
+                        <div className="mt-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                            <span className="truncate">{dashboardImage.name} — მზადაა გასაანალიზებლად</span>
+                            <button type="button" disabled={isLoading} onClick={() => setDashboardImage(null)} className="text-red-300 hover:text-red-200 flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> წაშლა</button>
+                          </div>
+                          <img src={dashboardImage.preview} alt="Dashboard screenshot preview" className="max-h-96 w-full object-contain rounded-lg border border-slate-700 bg-slate-900" />
+                        </div>
+                      )}
+                      {imageError && <p role="alert" className="mt-2 text-xs text-red-300">{imageError}</p>}
+                      <p className="mt-2 text-[11px] text-amber-300/90">უსაფრთხოება: გაგზავნამდე დაფარეთ პირადი მონაცემები, ტოკენები და კონფიდენციალური ინფორმაცია. Screenshot იგზავნება Gemini API-ში.</p>
+                    </div>
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-slate-400">Active KB: <strong className="text-emerald-400">{kbDocs.length} Runbooks</strong> | Secret Masking: <strong className="text-emerald-400">ON</strong></span>
-                      <button onClick={() => handleAnalyze()} disabled={isLoading || !inputText.trim()} className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2">
+                      <button onClick={() => handleAnalyze()} disabled={isLoading || (!inputText.trim() && !dashboardImage)} className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2">
                         {isLoading ? <><Activity className="w-4 h-4 animate-spin" /> მიმდინარეობს ანალიზი...</> : <><Play className="w-4 h-4 fill-current" /> გაანალიზე (Live AI)</>}
                       </button>
                     </div>
