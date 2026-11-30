@@ -453,10 +453,12 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       let lastErr = null;
 
       for (const modelName of models) {
-        const baseEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
-        const apiUrl = isOAuthBearer ? baseEndpoint : `${baseEndpoint}?key=${encodeURIComponent(trimmedKey)}`;
-        const headers = { 'Content-Type': 'application/json' };
-        if (isOAuthBearer) headers['Authorization'] = `Bearer ${trimmedKey}`;
+      const baseEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+      const apiUrl = isOAuthBearer ? baseEndpoint : `${baseEndpoint}?key=${encodeURIComponent(trimmedKey)}`;
+      const headers = { 'Content-Type': 'application/json' };
+      if (isOAuthBearer) {
+        headers['Authorization'] = `Bearer ${trimmedKey}`;
+      }
 
         try {
           const response = await fetch(apiUrl, {
