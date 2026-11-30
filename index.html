@@ -246,6 +246,7 @@ Google Docs ცხრილის სვეტები: \`Service | CPU Avg (%)
     ];
 
     const CORE_NOC_MODES = [
+      { id: 'general_chat', number: '💬', name: 'General AI Chat', kaName: 'ჩვეულებრივი AI ჩატი', icon: MessageSquare, placeholder: 'მომწერე ნებისმიერი კითხვა ან უბრალოდ გამარჯობა...', description: 'ჩვეულებრივი სასაუბრო რეჟიმი. არ მოითხოვს ალერტს, Runbook-ს ან NOC ფორმატს.' },
       { id: 'auto_detect', number: '⚡', name: 'Auto-Detect Mode', kaName: 'რეჟიმის ავტო-ამოცნობა', icon: Wand2, placeholder: 'ჩასვით ნებისმიერი ალერტი, Launch URL, ლოგი, Aviator-ის მონაცემი ან კითხვა...', description: 'შეტყობინების შინაარსიდან ავტომატურად ირჩევს შესაბამის NOC რეჟიმს.' },
       { id: 'alert_analyzer', number: '1', name: 'Alert Analyzer', kaName: 'ალერტების ანალიზი', icon: Bell, placeholder: 'ჩასვით Grafana, Prometheus, Alertmanager, Slack ან PagerDuty ალერტი...', description: '7-საფეხურიანი ალერტის ტრიაჟი, Root Cause ჰიპოთეზები, PromQL/LogQL და Jira კომენტარი.' },
       { id: 'log_analyzer', number: '2', name: 'Log Analyzer', kaName: 'ლოგების ანალიზი', icon: FileText, placeholder: 'ჩასვით INTEGRATION_REQUEST_LOG, INTEGRATION_ERROR_LOG, Aviator API, Payment ან K8s ლოგები...', description: 'ქრონოლოგიური Timeline, Trace/Tx/Provider/Round/Player ID კორელაცია და JWT/Token დაფარვა.' },
@@ -452,11 +453,20 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       if (!apiKey) throw new Error('Gemini API Key არ არის მითითებული. გახსენით API Key Setup.');
 
       const errors = [];
+      // Allow thinking models enough room to generate visible text, not only thoughts.
+      const configuredPayload = {
+        ...payload,
+        generationConfig: {
+          ...payload.generationConfig,
+          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingLevel: 'LOW' }
+        }
+      };
+
       for (const modelName of GEMINI_MODELS) {
-        // Maximum two attempts per model; fallback gives a different capacity pool a chance.
         for (let attempt = 0; attempt < 2; attempt++) {
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 25000);
+          const timeoutId = setTimeout(() => controller.abort(), 35000);
           let response;
           try {
             response = await fetch(
@@ -464,17 +474,13 @@ Respond in Georgian (ქართული), keeping technical terms in English:
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(configuredPayload),
                 signal: controller.signal
               }
             );
           } catch (err) {
-            // Network errors and timeouts can be transient; try another model if needed.
-            errors.push(`${modelName}: ${err.name === 'AbortError' ? 'მოთხოვნის დრო ამოიწურა (25s)' : 'ქსელური შეცდომა'}`);
-            if (attempt === 0) {
-              await sleep(700 + Math.round(Math.random() * 300));
-              continue;
-            }
+            errors.push(`${modelName}: ${err.name === 'AbortError' ? 'მოთხოვნას დრო ამოეწურა' : 'ქსელური შეცდომა'}`);
+            if (attempt === 0) { await sleep(800); continue; }
             break;
           } finally {
             clearTimeout(timeoutId);
@@ -482,37 +488,43 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
           if (response.ok) {
             const result = await response.json();
-            const output = (result?.candidates?.[0]?.content?.parts || [])
-              .map(part => part?.text || '').join('');
-            if (!output) {
-              throw new Error(`${modelName}: ტექსტური პასუხი არ დაბრუნდა. შეამოწმეთ finishReason და safety ინფორმაცია.`);
+            const candidates = result?.candidates || [];
+            const candidate = candidates.find(c => (c?.content?.parts || []).some(p => typeof p?.text === 'string' && p.text.trim() && !p.thought)) || candidates[0];
+            const output = (candidate?.content?.parts || [])
+              .filter(part => !part?.thought && typeof part?.text === 'string')
+              .map(part => part.text).join('').trim();
+            if (output) return output;
+
+            const reason = candidate?.finishReason || result?.promptFeedback?.blockReason || 'UNKNOWN';
+            const thoughts = result?.usageMetadata?.thoughtsTokenCount ?? 0;
+            const answerTokens = result?.usageMetadata?.candidatesTokenCount ?? 0;
+            const message = `${modelName}: ცარიელი პასუხი (finishReason=${reason}, thinkingTokens=${thoughts}, answerTokens=${answerTokens})`;
+            errors.push(message);
+            // Do not silently bypass safety blocks.
+            if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(reason)) {
+              throw new Error(`${message}. Google-მა მოთხოვნა ან პასუხი შეზღუდა; გადაამოწმეთ უსაფრთხოების ინფორმაცია.`);
             }
-            return output;
+            // Retry empty STOP/MAX_TOKENS once, then try the next model.
+            if (attempt === 0) { await sleep(600); continue; }
+            break;
           }
 
           const body = await response.json().catch(() => ({}));
           const detail = body?.error?.message || response.statusText || 'Unknown error';
           const summary = `${modelName}: HTTP ${response.status} — ${detail}`;
           errors.push(summary);
-
           if (response.status === 401 || response.status === 403) {
-            throw new Error(`${summary}. შეამოწმეთ API Key და Google AI Studio-ის პროექტის წვდომა.`);
+            throw new Error(`${summary}. შეამოწმეთ Gemini API Key და პროექტის წვდომა.`);
           }
           if (response.status === 429) {
-            // Rate limits are not the same as capacity problems: avoid repeated paid calls.
-            throw new Error(`${summary}. მიღწეულია მოთხოვნების/კვოტის ლიმიტი. შეამოწმეთ Usage და Rate limits.`);
+            throw new Error(`${summary}. მიღწეულია მოთხოვნების/კვოტის ლიმიტი.`);
           }
-          if (response.status === 404) break; // Model unavailable: use fallback.
-          if (!GEMINI_TRANSIENT_STATUSES.has(response.status)) {
-            throw new Error(summary); // e.g. malformed payload: fallback cannot fix it.
-          }
-          if (attempt === 0) {
-            // Exponential-style backoff + jitter, with only one retry per model.
-            await sleep(700 + Math.round(Math.random() * 500));
-          }
+          if (response.status === 404) break;
+          if (!GEMINI_TRANSIENT_STATUSES.has(response.status)) throw new Error(summary);
+          if (attempt === 0) await sleep(800 + Math.round(Math.random() * 500));
         }
       }
-      throw new Error(`Gemini-ის ორივე მოდელმა ვერ უპასუხა. ბოლო შეცდომები: ${errors.slice(-4).join(' | ')}. დროებითი გადატვირთვისას სცადეთ მოგვიანებით.`);
+      throw new Error(`Gemini-ის მოდელებმა ტექსტური პასუხი ვერ დააბრუნეს. დეტალები: ${errors.slice(-5).join(' | ')}`);
     }
 
     async function structureRawRunbookWithAI(sanitizedRawText, nextNumber, apiKeyStr) {
@@ -891,7 +903,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
     // ============================================================================
     function App() {
       const [workspaceView, setWorkspaceView] = useState('console');
-      const [activeModeId, setActiveModeId] = useState('aviator_url_validator');
+      const [activeModeId, setActiveModeId] = useState('general_chat');
       const [environment, setEnvironment] = useState('Production');
       const [strictKBMode, setStrictKBMode] = useState(true);
       const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -913,6 +925,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       });
 
       const [inputText, setInputText] = useState('');
+      const [chatHistory, setChatHistory] = useState([]);
       const [response, setResponse] = useState('');
       const [detectedModeBadge, setDetectedModeBadge] = useState('');
       const [isLoading, setIsLoading] = useState(false);
@@ -1095,21 +1108,28 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         const { sanitized, warnings } = sanitizeInput(rawInput);
         setRedactedWarnings(warnings);
 
-        const matchedDocs = retrieveKBDocs(sanitized, kbDocs, strictKBMode);
+        const isGeneralChat = resMode === 'general_chat';
+        const matchedDocs = isGeneralChat ? [] : retrieveKBDocs(sanitized, kbDocs, strictKBMode);
         setUsedKBDocs(matchedDocs);
 
         const ragContext = matchedDocs.length
           ? matchedDocs.map((d, i) => `Source #${i + 1} [Company Runbook: ${d.id}] | ${d.title}\n${d.content}`).join('\n\n---\n\n')
           : 'No matching Runbook found in Company Knowledge Base.';
 
-        const sysPrompt = buildSystemPrompt(strictKBMode, getGeorgianReportGreeting(new Date()));
+        const sysPrompt = isGeneralChat
+          ? 'You are a helpful AI assistant. Reply naturally in Georgian unless the user requests another language. Answer greetings briefly and conversationally. Do not force NOC reports, Jira comments, or an eight-section template. Never invent internal company facts.'
+          : buildSystemPrompt(strictKBMode, getGeorgianReportGreeting(new Date()));
         const fullPrompt = `[MODE]: ${targetMode.name}\n[ENV]: ${environment}\n[COMPANY KNOWLEDGE BASE]:\n${ragContext}\n\n[INPUT]:\n${sanitized}`;
+        const contents = isGeneralChat
+          ? [...chatHistory.slice(-8), { role: 'user', parts: [{ text: sanitized }] }]
+          : [{ role: 'user', parts: [{ text: fullPrompt }] }];
 
         try {
           const text = await callGeminiStandalone(
-            { contents: [{ parts: [{ text: fullPrompt }] }], systemInstruction: { parts: [{ text: sysPrompt }] } },
+            { contents, systemInstruction: { parts: [{ text: sysPrompt }] } },
             apiKey
           );
+          if (isGeneralChat) setChatHistory(previous => [...previous, { role: 'user', parts: [{ text: sanitized }] }, { role: 'model', parts: [{ text }] }].slice(-12));
           setResponse(text);
         } catch (err) {
           setErrorMsg(err.message);
