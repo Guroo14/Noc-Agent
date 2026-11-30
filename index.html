@@ -443,50 +443,54 @@ Respond in Georgian (ქართული), keeping technical terms in English:
     }
 
     async function callGeminiStandalone(payload, apiKeyStr) {
-      const trimmedKey = (apiKeyStr || '').trim();
-      if (!trimmedKey) {
-        throw new Error('გთხოვთ ზედა მარჯვენა კუთხეში დააჭიროთ "API Key Setup" ღილაკს და ერთხელ შეიყვანოთ უფასო Gemini API Key (aistudio.google.com/apikey).');
+      // AI Studio Gemini keys can start with AIza... or AQ.... Both use x-goog-api-key.
+      const apiKey = String(apiKeyStr || '').trim().replace(/^["']|["']$/g, '').trim();
+      if (!apiKey) {
+        throw new Error('Gemini API Key არ არის მითითებული. გახსენით API Key Setup.');
       }
 
-      const isOAuthBearer = /^(AQ\.|ya29\.)/.test(trimmedKey) || !trimmedKey.startsWith('AIza');
       const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-      let lastErr = null;
+      let lastError = null;
 
       for (const modelName of models) {
-      const baseEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
-      const apiUrl = isOAuthBearer ? baseEndpoint : `${baseEndpoint}?key=${encodeURIComponent(trimmedKey)}`;
-      const headers = { 'Content-Type': 'application/json' };
-      if (isOAuthBearer) {
-        headers['Authorization'] = `Bearer ${trimmedKey}`;
-      }
-
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+        let response;
         try {
-          const response = await fetch(apiUrl, {
+          response = await fetch(endpoint, {
             method: 'POST',
-            headers,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
             body: JSON.stringify(payload)
           });
-
-          if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            const detail = errData?.error?.message || `HTTP ${response.status}`;
-            if (response.status === 404) {
-              lastErr = new Error(detail);
-              continue;
-            }
-            throw new Error(`API შეცდომა (${detail}). გადაამოწმეთ Gemini API Key პარამეტრებში.`);
-          }
-
-          const result = await response.json();
-          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error('მოდელმა ცარიელი პასუხი დააბრუნა.');
-          return text;
-        } catch (err) {
-          lastErr = err;
-          if (!String(err.message).includes('404')) break;
+        } catch (error) {
+          throw new Error(`Gemini API-სთან ქსელური კავშირი ვერ შედგა: ${error.message}. შეამოწმეთ ინტერნეტი და Browser Console.`);
         }
+
+        if (!response.ok) {
+          const errorBody = await response.json().catch(() => ({}));
+          const detail = errorBody?.error?.message || response.statusText || 'Unknown error';
+          const reason = errorBody?.error?.details?.flatMap(d => d?.reason ? [d.reason] : []).join(', ');
+          const errorText = `Gemini API HTTP ${response.status}${reason ? ` [${reason}]` : ''}: ${detail}`;
+          if (response.status === 404) {
+            lastError = new Error(errorText);
+            continue; // Only try the fallback model when the model/endpoint is unavailable.
+          }
+          if (response.status === 401 || response.status === 403) {
+            throw new Error(`${errorText}. შეამოწმეთ Google AI Studio-ში Key-ის ვალიდურობა, API restrictions და პროექტის წვდომა.`);
+          }
+          throw new Error(errorText);
+        }
+
+        const result = await response.json();
+        const output = (result?.candidates?.[0]?.content?.parts || [])
+          .map(part => part?.text || '')
+          .join('');
+        if (!output) throw new Error('Gemini-მ ტექსტური პასუხი არ დააბრუნა. გადაამოწმეთ safety/finishReason და მოდელის პასუხი.');
+        return output;
       }
-      throw lastErr || new Error('Gemini API-სთან დაკავშირება ვერ მოხერხდა.');
+      throw lastError || new Error('Gemini API-ის არცერთი მოდელი არ აღმოჩნდა ხელმისაწვდომი.');
     }
 
     async function structureRawRunbookWithAI(sanitizedRawText, nextNumber, apiKeyStr) {
@@ -1149,7 +1153,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   <div>
                     <label className="font-semibold text-slate-200 block mb-1">1. Gemini API Key (ერთჯერადი შეყვანა):</label>
                     <p className="text-xs text-slate-400 mb-2">
-                      აიღეთ უფასო გასაღები <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline">aistudio.google.com/apikey</a>-დან (იწყება <code>AIza...</code>-ით) და ჩასვით აქ:
+                      აიღეთ Gemini API Key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline">aistudio.google.com/apikey</a>-დან (შეიძლება იწყებოდეს <code>AIza...</code> ან <code>AQ.</code>-ით) და ჩასვით აქ:
                     </p>
                     <input
                       type="password"
