@@ -22,6 +22,15 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
+  <script>
+    window.addEventListener('error', function(ev) {
+      var root = document.getElementById('root');
+      if (root && !root.innerHTML.trim()) {
+        root.innerHTML = '<div style="padding:24px;color:#fca5a5;font-family:monospace;background:#0f172a;border:1px solid #ef4444;margin:24px;border-radius:12px;">' +
+          '<strong>Runtime/Syntax Error:</strong> ' + (ev.message || 'Unknown error') + '</div>';
+      }
+    });
+  </script>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased">
   <div id="root"></div>
@@ -217,14 +226,17 @@ Google Docs ცხრილის სვეტები: \`Service | CPU Avg (%)
 
     function mergeWithCompanyKB(savedDocs) {
       const map = new Map();
-      for (const seedDoc of COMPANY_KB) {
-        map.set(seedDoc.id, seedDoc);
-      }
       if (Array.isArray(savedDocs)) {
         for (const d of savedDocs) {
           if (d && d.id) {
-            map.set(d.id, d);
+            map.set(String(d.id).trim().toUpperCase(), { ...d, id: String(d.id).trim().toUpperCase() });
           }
+        }
+      }
+      for (const seedDoc of COMPANY_KB) {
+        const cleanSeedId = String(seedDoc.id).trim().toUpperCase();
+        if (!map.has(cleanSeedId)) {
+          map.set(cleanSeedId, { ...seedDoc, id: cleanSeedId });
         }
       }
       return Array.from(map.values()).sort((a, b) => a.id.localeCompare(b.id));
@@ -469,11 +481,10 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
       const modelId = 'models/gemini-3.8-flash';
       const interactionsEndpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+      const generateEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
 
       const systemInstructionText = Array.isArray(payload?.systemInstruction?.parts)
-        ? payload.systemInstruction.parts.map(p => p?.text || '').filter(Boolean).join('
-
-')
+        ? payload.systemInstruction.parts.map(p => p?.text || '').filter(Boolean).join('\n\n')
         : '';
 
       const interactionContent = [];
@@ -508,38 +519,78 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         };
       }
 
-      const authAttempts = trimmedKey.startsWith('ya29.')
-        ? [{
-            url: interactionsEndpoint,
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${trimmedKey}` }
-          }]
+      const extractResultText = result => {
+        const outputs = Array.isArray(result?.outputs) ? result.outputs : [];
+        const partsFromOutputs = [];
+        for (const item of outputs) {
+          if (typeof item?.text === 'string' && item.text.trim()) {
+            partsFromOutputs.push(item.text);
+          } else if (Array.isArray(item?.content)) {
+            for (const c of item.content) {
+              if (typeof c?.text === 'string' && c.text.trim()) partsFromOutputs.push(c.text);
+            }
+          }
+        }
+        if (partsFromOutputs.length > 0) return partsFromOutputs.join('\n').trim();
+        if (typeof result?.output_text === 'string' && result.output_text.trim()) return result.output_text.trim();
+        const candidateParts = result?.candidates?.[0]?.content?.parts || [];
+        const legacyText = candidateParts
+          .filter(p => !p?.thought && typeof p?.text === 'string')
+          .map(p => p.text)
+          .join('')
+          .trim();
+        return legacyText;
+      };
+
+      const attempts = trimmedKey.startsWith('ya29.')
+        ? [
+            {
+              url: interactionsEndpoint,
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${trimmedKey}` },
+              body: interactionsPayload
+            },
+            {
+              url: generateEndpoint,
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${trimmedKey}` },
+              body: payload
+            }
+          ]
         : [
             {
               url: `${interactionsEndpoint}?key=${encodeURIComponent(trimmedKey)}`,
-              headers: { 'Content-Type': 'application/json' }
+              headers: { 'Content-Type': 'application/json' },
+              body: interactionsPayload
             },
             {
               url: interactionsEndpoint,
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': trimmedKey }
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': trimmedKey },
+              body: interactionsPayload
+            },
+            {
+              url: `${generateEndpoint}?key=${encodeURIComponent(trimmedKey)}`,
+              headers: { 'Content-Type': 'application/json' },
+              body: payload
             },
             {
               url: interactionsEndpoint,
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${trimmedKey}` }
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${trimmedKey}` },
+              body: interactionsPayload
             }
           ];
 
       let lastErr = null;
-      for (let i = 0; i < authAttempts.length; i++) {
-        const att = authAttempts[i];
+      for (let i = 0; i < attempts.length; i++) {
+        const att = attempts[i];
         try {
           const response = await fetch(att.url, {
             method: 'POST',
             headers: att.headers,
-            body: JSON.stringify(interactionsPayload)
+            body: JSON.stringify(att.body)
           });
 
-          if (response.status === 401 && i < authAttempts.length - 1) {
-            lastErr = new Error('HTTP 401');
+          if ((response.status === 401 || response.status === 403 || response.status === 400 || response.status === 404) && i < attempts.length - 1) {
+            const errData = await response.json().catch(() => ({}));
+            lastErr = new Error(errData?.error?.message || `HTTP ${response.status}`);
             continue;
           }
 
@@ -550,20 +601,12 @@ Respond in Georgian (ქართული), keeping technical terms in English:
           }
 
           const result = await response.json();
-          const outputs = Array.isArray(result?.outputs) ? result.outputs : [];
-          const textOut = outputs
-            .map(o => (typeof o?.text === 'string' ? o.text : ''))
-            .filter(Boolean)
-            .join('
-')
-            .trim();
-          const legacyText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const finalText = textOut || legacyText.trim();
+          const finalText = extractResultText(result);
           if (!finalText) throw new Error('მოდელმა ცარიელი პასუხი დააბრუნა.');
           return finalText;
         } catch (err) {
           lastErr = err;
-          if (i === authAttempts.length - 1) return Promise.reject(err);
+          if (i === attempts.length - 1) throw err;
         }
       }
 
@@ -1645,7 +1688,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                       type="password"
                       value={apiKey}
                       onChange={e => setApiKey(e.target.value)}
-                      placeholder="AIzaSy..."
+                      placeholder="AQ... ან AIzaSy..."
                       className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-white focus:border-cyan-500 focus:outline-none"
                     />
                     <label className="flex items-center gap-2 mt-2 text-xs text-slate-300 cursor-pointer">
