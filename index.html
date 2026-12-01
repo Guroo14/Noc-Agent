@@ -31,8 +31,6 @@
     import { createRoot } from 'react-dom/client';
     import {
       Shield,
-      ShieldAlert,
-      Lock,
       Bell,
       FileText,
       Search,
@@ -57,23 +55,14 @@
       Menu,
       X,
       Sparkles,
-      Server,
-      Eye,
       KeyRound,
-      Settings,
-      Cpu,
-      CheckCircle2,
       Wand2,
       Plane,
       ExternalLink,
       MessageSquare,
       Clock,
-      RotateCcw,
       CheckSquare,
-      Link2,
-      Cloud,
-      FileJson,
-      Bot
+      Link2
     } from 'lucide-react';
 
     // ============================================================================
@@ -96,7 +85,7 @@
     const STORAGE_CLOUD_URL_KEY = 'noc_ai_engineer_cloud_json_url';
 
     // ============================================================================
-    // 2. SEED COMPANY KNOWLEDGE BASE (RB-AVIATOR-001 & RB-AVIATOR-002)
+    // 2. SEED COMPANY KNOWLEDGE BASE (AVIATOR & SETANTABET)
     // ============================================================================
     const COMPANY_KB = [
       {
@@ -154,6 +143,28 @@ Google Docs ცხრილის სვეტები: \`Service | CPU Avg (%)
 4. **დროის კონტროლი:** გაგზავნა სავალდებულოა ზუსტად \`09:00\`-ზე!`
       },
       {
+        id: 'RB-SETANTABET-001',
+        title: 'SetantaBet Monitoring & Grafana Triage Baseline',
+        severity: 'P2 - High',
+        category: 'Runbook',
+        version: '1.0',
+        service: 'SetantaBet Platform, Grafana',
+        platform: 'SetantaBet',
+        tags: ['SetantaBet', 'Grafana', 'Dashboards', 'Triage'],
+        authority_level: 'Internal_Runbook',
+        updated_at: '2026-12-01',
+        content: `# Runbook ID: RB-SETANTABET-001 — SetantaBet Monitoring & Grafana Triage Baseline
+- **Priority / SLA:** P2 - High (დააკორექტირეთ ინციდენტის სიმძიმის მიხედვით)
+- **Platform:** SetantaBet
+- **Grafana Dashboards URL:** https://grafana.setanta.bet/dashboards
+
+## დიაგნოსტიკის სტანდარტული ნაბიჯები (STRICT READ-ONLY)
+1. გახსენით SetantaBet Grafana Dashboards (\`https://grafana.setanta.bet/dashboards\`) და შეამოწმეთ შესაბამისი სერვისის/არხის პანელები და დროის დიაპაზონი.
+2. გადაამოწმეთ HTTP სტატუსები (4xx/5xx), Latency/Error პიკები, ლოგების ანომალიები და სქრინშოტები/მონაცემები.
+3. ყველა სენსიტიური მონაცემი (ტოკენები, პაროლები, API გასაღებები, პირადი მონაცემები) დაფარეთ \`[REDACTED]\`-ით.
+4. არ შეასრულოთ ცვლილებები ან write/restart ოპერაციები ცალსახა ავტორიზაციის გარეშე.`
+      },
+      {
         id: 'RB-AVIATOR-002',
         title: 'Aviator Game URL Parameter Documentation',
         severity: 'P3 - Medium',
@@ -206,14 +217,17 @@ Google Docs ცხრილის სვეტები: \`Service | CPU Avg (%)
 
     function mergeWithCompanyKB(savedDocs) {
       const map = new Map();
-      for (const seedDoc of COMPANY_KB) {
-        map.set(seedDoc.id, seedDoc);
-      }
       if (Array.isArray(savedDocs)) {
         for (const d of savedDocs) {
           if (d && d.id) {
-            map.set(d.id, d);
+            map.set(String(d.id).trim().toUpperCase(), { ...d, id: String(d.id).trim().toUpperCase() });
           }
+        }
+      }
+      for (const seedDoc of COMPANY_KB) {
+        const cleanSeedId = String(seedDoc.id).trim().toUpperCase();
+        if (!map.has(cleanSeedId)) {
+          map.set(cleanSeedId, { ...seedDoc, id: cleanSeedId });
         }
       }
       return Array.from(map.values()).sort((a, b) => a.id.localeCompare(b.id));
@@ -246,15 +260,15 @@ Google Docs ცხრილის სვეტები: \`Service | CPU Avg (%)
     ];
 
     const CORE_NOC_MODES = [
-      { id: 'general_chat', number: '💬', name: 'General AI Chat', kaName: 'ჩვეულებრივი AI ჩატი', icon: MessageSquare, placeholder: 'მომწერე ნებისმიერი კითხვა ან უბრალოდ გამარჯობა...', description: 'ჩვეულებრივი სასაუბრო რეჟიმი. არ მოითხოვს ალერტს, Runbook-ს ან NOC ფორმატს.' },
-      { id: 'auto_detect', number: '⚡', name: 'Auto-Detect Mode', kaName: 'რეჟიმის ავტო-ამოცნობა', icon: Wand2, placeholder: 'ჩასვით ნებისმიერი ალერტი, Launch URL, ლოგი, Aviator-ის მონაცემი ან კითხვა...', description: 'შეტყობინების შინაარსიდან ავტომატურად ირჩევს შესაბამის NOC რეჟიმს.' },
+      { id: 'general_chat', number: '💬', name: 'General AI Chat', kaName: 'ჩვეულებრივი AI ჩატი', icon: MessageSquare, placeholder: 'მომწერე ნებისმიერი კითხვა, ჩვეულებრივი შეტყობინება ან ჩააგდე სქრინშოტი...', description: 'ბუნებრივი სასაუბრო რეჟიმი — პასუხობს ჩვეულებრივ ტექსტურ შეტყობინებებსა და ფოტოებს ზედმეტი NOC შაბლონის გარეშე.' },
+      { id: 'auto_detect', number: '⚡', name: 'Auto-Detect Mode', kaName: 'რეჟიმის ავტო-ამოცნობა', icon: Wand2, placeholder: 'ჩასვით ნებისმიერი ალერტი, Launch URL, ლოგი, Aviator-ის ან SetantaBet-ის მონაცემი ან კითხვა...', description: 'შეტყობინების შინაარსიდან ავტომატურად ირჩევს შესაბამის NOC რეჟიმს ან ჩვეულებრივ საუბარს.' },
       { id: 'alert_analyzer', number: '1', name: 'Alert Analyzer', kaName: 'ალერტების ანალიზი', icon: Bell, placeholder: 'ჩასვით Grafana, Prometheus, Alertmanager, Slack ან PagerDuty ალერტი...', description: '7-საფეხურიანი ალერტის ტრიაჟი, Root Cause ჰიპოთეზები, PromQL/LogQL და Jira კომენტარი.' },
       { id: 'log_analyzer', number: '2', name: 'Log Analyzer', kaName: 'ლოგების ანალიზი', icon: FileText, placeholder: 'ჩასვით INTEGRATION_REQUEST_LOG, INTEGRATION_ERROR_LOG, Aviator API, Payment ან K8s ლოგები...', description: 'ქრონოლოგიური Timeline, Trace/Tx/Provider/Round/Player ID კორელაცია და JWT/Token დაფარვა.' },
       { id: 'incident_investigator', number: '3', name: 'Incident Investigator', kaName: 'ინციდენტების გამოძიება', icon: Search, placeholder: 'აღწერეთ ინციდენტი, სიმპტომები, დაწყების დრო და დაზიანებული სერვისები...', description: 'სრული Incident Investigation: Detection, Triage, Impact Assessment, Mitigation და Escalation.' },
       { id: 'grafana_assistant', number: '4', name: 'Grafana Assistant', kaName: 'Grafana & Query ასისტენტი', icon: BarChart2, placeholder: 'რა მეტრიკის ან ლოგის ნახვა გსურთ? ან ჩასვით არსებული PromQL / LogQL / SQL Query...', description: 'Grafana Dashboard-ების ინტერპრეტაცია და PromQL, LogQL, SQL Queries.' },
       { id: 'jira_assistant', number: '5', name: 'Jira Assistant', kaName: 'Jira კომენტარები და ტრიაჟი', icon: ClipboardList, placeholder: 'ჩასვით ინციდენტის დეტალები პროფესიონალური Jira კომენტარის მოსამზადებლად...', description: 'Ticket-ის პრიორიტეტის რეკომენდაცია, Escalation ტექსტები და Jira კომენტარები.' },
       { id: 'handover_generator', number: '6', name: 'Handover Generator', kaName: 'ცვლის გადაბარება', icon: RefreshCw, placeholder: 'ჩასვით ცვლის განმავლობაში მომხდარი აქტიური/დახურული ინციდენტები და Pending ამოცანები...', description: 'პროფესიონალური Shift Handover: Shift Summary, Active/Resolved Incidents, Pending Tasks.' },
-      { id: 'troubleshooting_assistant', number: '7', name: 'Troubleshooting Assistant', kaName: 'დიაგნოსტიკა', icon: Wrench, placeholder: 'აღწერეთ ტექნიკური პრობლემა (Aviator Launch URL, RGS, Back Office, Redis, Airflow)...', description: 'ეტაპობრივი დიაგნოსტიკა, უსაფრთხო Read-Only ნაბიჯები და მიზეზების ანალიზი.' },
+      { id: 'troubleshooting_assistant', number: '7', name: 'Troubleshooting Assistant', kaName: 'დიაგნოსტიკა', icon: Wrench, placeholder: 'აღწერეთ ტექნიკური პრობლემა (Aviator Launch URL, RGS, Back Office, Redis, Airflow, SetantaBet)...', description: 'ეტაპობრივი დიაგნოსტიკა, უსაფრთხო Read-Only ნაბიჯები და მიზეზების ანალიზი.' },
       { id: 'noc_mentor', number: '8', name: 'NOC Mentor', kaName: 'სასწავლო რეჟიმი', icon: GraduationCap, placeholder: 'დასვით კითხვა ან აირჩიეთ სასწავლო დონე და თემა...', description: 'პერსონალური Senior NOC Mentor: კომპანიის SOP-ების სწავლება და პრაქტიკული გამოცდა.' },
       { id: 'runbook_generator', number: '9', name: 'Runbook Generator', kaName: 'Runbook-ების შექმნა', icon: BookOpen, placeholder: 'ჩაწერეთ მოკლე ჩანაწერები სერვისზე ან ალერტზე, რათა AI-მ გადააქციოს სტანდარტულ Runbook-ად...', description: 'თქვენი მოკლე ჩანაწერების სტანდარტულ Runbook-ად გარდაქმნა Knowledge Base-ში დასამატებლად.' },
       { id: 'postmortem_assistant', number: '10', name: 'Postmortem Assistant', kaName: 'Post-Incident Review', icon: FileCheck, placeholder: 'ჩასვით ინციდენტის Timeline, Root Cause და მიღებული ზომები...', description: 'Blameless Postmortem: Executive Summary, Timeline, 5 Whys და Action Items.' }
@@ -323,7 +337,7 @@ LOGS:
     ];
 
     // ============================================================================
-    // 4. SECURITY ENGINE & PRE-PARSER
+    // 4. SECURITY ENGINE & CONVERSATIONAL / OPERATIONAL HELPERS
     // ============================================================================
     const SECRET_PATTERNS = [
       { type: 'LAUNCH_URL_TOKEN', regex: /([?&]token=)(?!\[REDACTED)([^&\s'"]+)/gi, replace: '$1[REDACTED_LAUNCH_TOKEN]' },
@@ -359,6 +373,16 @@ LOGS:
       return { sanitized, warnings: Array.from(new Set(warnings)) };
     }
 
+    function isCasualTextMessage(text) {
+      const cleaned = (text || '').trim();
+      if (!cleaned) return false;
+      if (/crash\.aviator\.studio|grafana\.setanta\.bet|providerid=|casinoid=|\[firing|status=\d{3}|\b(error|warn|trace_id|tx_id|promql|logql)\b/i.test(cleaned)) {
+        return false;
+      }
+      const words = cleaned.split(/\s+/).filter(Boolean);
+      return words.length <= 16 && !cleaned.includes('\n');
+    }
+
     function detectModeFromInput(text) {
       const t = text.toLowerCase();
       if (/crash\.aviator\.studio|providerid=|casinoid=|integration_request_log|integration_error_log|debugmessage/i.test(t)) return 'aviator_url_validator';
@@ -371,25 +395,8 @@ LOGS:
       if (/\b(error|warn|trace_id|tx_id)\b/i.test(t)) return 'log_analyzer';
       if (/promql|logql|grafana/i.test(t)) return 'grafana_assistant';
       if (/jira|ticket/i.test(t)) return 'jira_assistant';
+      if (isCasualTextMessage(t)) return 'general_chat';
       return 'troubleshooting_assistant';
-    }
-
-    function preParseLogs(rawText) {
-      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      let errorCount = 0;
-      let warnCount = 0;
-      const httpStatuses = {};
-      const traceIds = new Set();
-
-      for (const line of lines) {
-        if (/\b(ERROR|FATAL|CRITICAL|INTEGRATION_ERROR_LOG)\b/i.test(line)) errorCount++;
-        if (/\b(WARN|WARNING)\b/i.test(line)) warnCount++;
-        const httpMatches = line.matchAll(/\b(?:status|code|http)[\s=:"']+([45]\d{2})\b/gi);
-        for (const m of httpMatches) httpStatuses[m[1]] = (httpStatuses[m[1]] || 0) + 1;
-        const idMatches = line.matchAll(/\b(?:trace_id|request_id|tx_id|providerId|roundId|playerId)[\s=:"']+([A-Za-z0-9\-_]+)/gi);
-        for (const m of idMatches) traceIds.add(m[1]);
-      }
-      return { totalLines: lines.length, errorCount, warnCount, httpStatuses, traceIds: Array.from(traceIds).slice(0, 14) };
     }
 
     function retrieveKBDocs(queryText, kbDocs, strictMode) {
@@ -414,8 +421,18 @@ LOGS:
     }
 
     // ============================================================================
-    // 5. SYSTEM PROMPT & GEMINI API CLIENT (STANDALONE HOSTED READY)
+    // 5. SYSTEM PROMPTS & GEMINI API CLIENT (STANDALONE HOSTED READY)
     // ============================================================================
+    function buildGeneralChatPrompt() {
+      return `
+You are a helpful, friendly AI assistant in Georgian (ქართული).
+- Respond naturally, warmly, and conversationally to everyday text messages, greetings, questions, or general chats in Georgian unless another language is requested.
+- Do NOT force an 8-point incident report, Jira block, or NOC alert template on normal text messages or casual conversation.
+- If a screenshot or dashboard image is attached, describe what is visible clearly and helpfully without inventing unreadable numbers.
+- Never invent internal company facts, credentials, or dashboards.
+`;
+    }
+
     function buildSystemPrompt(strictKBMode, todayGreeting) {
       return `
 # ROLE & MISSION
@@ -443,24 +460,25 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 `;
     }
 
-    // Resilient Gemini client: bounded exponential backoff for temporary overloads.
-    // A 503 is a Google capacity issue, not a failure to understand user text.
-    const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
     const GEMINI_TRANSIENT_STATUSES = new Set([500, 502, 503, 504]);
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     async function callGeminiStandalone(payload, apiKeyStr) {
       const apiKey = String(apiKeyStr || '').trim().replace(/^["']|["']$/g, '').trim();
-      if (!apiKey) throw new Error('Gemini API Key არ არის მითითებული. გახსენით API Key Setup.');
+      if (!apiKey) {
+        throw new Error('გთხოვთ ზედა მარჯვენა კუთხეში დააჭიროთ "API Key Setup" ღილაკს და ერთხელ შეიყვანოთ Gemini API Key (aistudio.google.com/apikey).');
+      }
 
+      const isOAuthBearer = /^(AQ\.|ya29\.)/.test(apiKey) || !apiKey.startsWith('AIza');
       const errors = [];
       let hadOverload = false;
+
       const configuredPayload = {
         ...payload,
         generationConfig: {
           ...payload.generationConfig,
-          maxOutputTokens: 8192,
-          thinkingConfig: { thinkingLevel: 'LOW' }
+          maxOutputTokens: payload.generationConfig?.maxOutputTokens || 8192
         }
       };
 
@@ -470,19 +488,23 @@ Respond in Georgian (ქართული), keeping technical terms in English:
           const timeoutId = setTimeout(() => controller.abort(), 45000);
           let response;
           try {
-            response = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-                body: JSON.stringify(configuredPayload),
-                signal: controller.signal
-              }
-            );
+            const baseEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+            const apiUrl = isOAuthBearer ? baseEndpoint : `${baseEndpoint}?key=${encodeURIComponent(apiKey)}`;
+            const headers = { 'Content-Type': 'application/json' };
+            if (isOAuthBearer) {
+              headers['Authorization'] = `Bearer ${apiKey}`;
+            }
+
+            response = await fetch(apiUrl, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(configuredPayload),
+              signal: controller.signal
+            });
           } catch (err) {
             errors.push(`${modelName}: ${err.name === 'AbortError' ? 'მოთხოვნას დრო ამოეწურა' : 'ქსელური შეცდომა'}`);
             if (attempt < 2) {
-              await sleep(Math.round(1400 * 2 ** attempt + Math.random() * 650));
+              await sleep(Math.round(1200 * 2 ** attempt + Math.random() * 500));
               continue;
             }
             break;
@@ -492,8 +514,12 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
           if (response.ok) {
             let result;
-            try { result = await response.json(); }
-            catch { errors.push(`${modelName}: პასუხის JSON დაზიანებულია`); break; }
+            try {
+              result = await response.json();
+            } catch {
+              errors.push(`${modelName}: პასუხის JSON დაზიანებულია`);
+              break;
+            }
             const candidates = result?.candidates || [];
             const candidate = candidates.find(c => (c?.content?.parts || []).some(p => typeof p?.text === 'string' && p.text.trim() && !p.thought)) || candidates[0];
             const output = (candidate?.content?.parts || [])
@@ -502,15 +528,12 @@ Respond in Georgian (ქართული), keeping technical terms in English:
             if (output) return output;
 
             const reason = candidate?.finishReason || result?.promptFeedback?.blockReason || 'UNKNOWN';
-            const thoughts = result?.usageMetadata?.thoughtsTokenCount ?? 0;
-            const answerTokens = result?.usageMetadata?.candidatesTokenCount ?? 0;
-            const message = `${modelName}: ცარიელი პასუხი (finishReason=${reason}, thinkingTokens=${thoughts}, answerTokens=${answerTokens})`;
-            errors.push(message);
+            errors.push(`${modelName}: ცარიელი პასუხი (finishReason=${reason})`);
             if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(reason)) {
-              throw new Error(`${message}. Google-მა მოთხოვნა ან პასუხი შეზღუდა; გადაამოწმეთ უსაფრთხოების ინფორმაცია.`);
+              throw new Error(`Google-მა მოთხოვნა ან პასუხი შეზღუდა (${reason}). გადაამოწმეთ მონაცემები.`);
             }
             if (attempt < 2) {
-              await sleep(Math.round(900 * 2 ** attempt + Math.random() * 400));
+              await sleep(Math.round(800 * 2 ** attempt + Math.random() * 350));
               continue;
             }
             break;
@@ -521,27 +544,27 @@ Respond in Georgian (ქართული), keeping technical terms in English:
           const summary = `${modelName}: HTTP ${response.status} — ${detail}`;
           errors.push(summary);
           if (response.status === 401 || response.status === 403) {
-            throw new Error(`${summary}. შეამოწმეთ Gemini API Key და პროექტის წვდომა.`);
+            throw new Error(`API შეცდომა (${summary}). გადაამოწმეთ Gemini API Key პარამეტრებში.`);
           }
           if (response.status === 429) {
             throw new Error(`${summary}. მიღწეულია მოთხოვნების/კვოტის ლიმიტი.`);
           }
           if (response.status === 404) break;
-          if (!GEMINI_TRANSIENT_STATUSES.has(response.status)) throw new Error(summary);
+          if (!GEMINI_TRANSIENT_STATUSES.has(response.status)) {
+            throw new Error(`API შეცდომა (${summary}).`);
+          }
           if (response.status === 503) hadOverload = true;
           if (attempt < 2) {
-            // Respect Retry-After (when supplied) but cap it to keep UI responsive.
-            const retryAfter = response.headers?.get?.('retry-after');
-            const retrySeconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 0;
-            const backoff = 1500 * 2 ** attempt + Math.round(Math.random() * 800);
-            await sleep(Math.min(12000, Math.max(backoff, retrySeconds * 1000)));
+            const backoff = 1400 * 2 ** attempt + Math.round(Math.random() * 700);
+            await sleep(Math.min(10000, backoff));
           }
         }
       }
+
       if (hadOverload) {
-        throw new Error('Gemini-ის სერვერები ამჟამად გადატვირთულია (HTTP 503). თქვენი ტექსტი სწორად გაიგზავნა, მაგრამ Google-მა პასუხი ვერ შექმნა. სცადეთ მოგვიანებით; შეტყობინება ჩატის ველში შენარჩუნებულია. დეტალები: ' + errors.slice(-4).join(' | '));
+        throw new Error('Gemini-ის სერვერები ამჟამად გადატვირთულია (HTTP 503). სცადეთ კიდევ ერთხელ ცოტა ხანში.');
       }
-      throw new Error(`Gemini-ის მოდელებმა პასუხი ვერ დააბრუნეს. დეტალები: ${errors.slice(-5).join(' | ')}`);
+      throw new Error(`Gemini API-სთან დაკავშირება ვერ მოხერხდა (${errors.slice(-3).join(' | ')}).`);
     }
 
     async function structureRawRunbookWithAI(sanitizedRawText, nextNumber, apiKeyStr) {
@@ -916,37 +939,365 @@ Respond in Georgian (ქართული), keeping technical terms in English:
     }
 
     // ============================================================================
-    // 8. MAIN APPLICATION
+    // 7C. MULTI-PLATFORM GRAFANA HUB (AVIATOR & SETANTABET)
     // ============================================================================
-    // Dashboard screenshots are sent as Gemini inline_data (not persisted to localStorage).
+    const GRAFANA_PLATFORMS = {
+      aviator: {
+        id: 'aviator',
+        label: 'Aviator Grafana',
+        badge: 'CRASH / RGS',
+        baseDashboardsUrl: 'https://monitor.crash.aviator.studio/dashboards',
+        baseRootUrl: 'https://monitor.crash.aviator.studio',
+        logsDashboardUrl: 'https://monitor.crash.aviator.studio/d/berb6cerdp8g0f/logs',
+        reportDashboardUrl: 'https://monitor.crash.aviator.studio/d/demp3yyzxz4sgf/report-dashboards',
+        defaultOrgId: '1',
+        defaultFrom: 'now-24h',
+        defaultTo: 'now',
+        defaultRegion: 'eu-central-1',
+        regions: ['eu-central-1', 'ap-southeast-1', 'af-south-1', 'sa-east-1', 'us-east-1']
+      },
+      setantabet: {
+        id: 'setantabet',
+        label: 'SetantaBet Grafana',
+        badge: 'SPORTS / BETTING',
+        baseDashboardsUrl: 'https://grafana.setanta.bet/dashboards',
+        baseRootUrl: 'https://grafana.setanta.bet',
+        logsDashboardUrl: 'https://grafana.setanta.bet/explore',
+        reportDashboardUrl: 'https://grafana.setanta.bet/dashboards',
+        defaultOrgId: '1',
+        defaultFrom: 'now-6h',
+        defaultTo: 'now',
+        defaultRegion: 'eu-west-1',
+        regions: ['eu-west-1', 'eu-central-1', 'ge-tbilisi', 'global']
+      }
+    };
+
+    function buildGrafanaTargetUrl(platformKey, routeType, opts = {}) {
+      const cfg = GRAFANA_PLATFORMS[platformKey] || GRAFANA_PLATFORMS.aviator;
+      const fromVal = (opts.from || cfg.defaultFrom).trim() || cfg.defaultFrom;
+      const toVal = (opts.to || cfg.defaultTo).trim() || cfg.defaultTo;
+      const orgVal = (opts.orgId || cfg.defaultOrgId).trim() || cfg.defaultOrgId;
+      const searchVal = (opts.search || '').trim();
+      const regionVal = (opts.region || cfg.defaultRegion).trim();
+
+      if (routeType === 'dashboards') {
+        const params = new URLSearchParams();
+        if (searchVal) params.set('query', searchVal);
+        const qs = params.toString();
+        return qs ? `${cfg.baseDashboardsUrl}?${qs}` : cfg.baseDashboardsUrl;
+      }
+
+      if (routeType === 'report' && platformKey === 'aviator') {
+        const params = new URLSearchParams({
+          orgId: orgVal,
+          from: fromVal,
+          to: toVal,
+          timezone: 'browser',
+          refresh: '1h'
+        });
+        return `${cfg.reportDashboardUrl}?${params.toString()}`;
+      }
+
+      if (routeType === 'logs' && platformKey === 'aviator') {
+        const params = new URLSearchParams({
+          orgId: orgVal,
+          from: fromVal,
+          to: toVal,
+          timezone: 'browser',
+          'var-Region': regionVal,
+          'var-logId': opts.logId || 'INTEGRATION_REQUEST_LOG',
+          'var-search': searchVal,
+          'var-roundId': (opts.roundId || '').trim(),
+          'var-playerId': (opts.playerId || '').trim(),
+          'var-limit': '100',
+          'var-datasource': 'af1c1m7j6umm8c'
+        });
+        return `${cfg.logsDashboardUrl}?${params.toString()}`;
+      }
+
+      const exploreState = {
+        datasource: opts.datasource || '',
+        queries: searchVal ? [{ expr: searchVal, refId: 'A' }] : [],
+        range: { from: fromVal, to: toVal }
+      };
+      const params = new URLSearchParams({
+        orgId: orgVal,
+        left: JSON.stringify(exploreState)
+      });
+      return `${cfg.baseRootUrl}/explore?${params.toString()}`;
+    }
+
+    function MultiGrafanaConnectorBar({
+      grafanaPlatform,
+      onSelectPlatform,
+      onSendContextToAI,
+      isLoading
+    }) {
+      const cfg = GRAFANA_PLATFORMS[grafanaPlatform] || GRAFANA_PLATFORMS.aviator;
+      const [fromRange, setFromRange] = useState(cfg.defaultFrom);
+      const [toRange, setToRange] = useState(cfg.defaultTo);
+      const [orgId, setOrgId] = useState(cfg.defaultOrgId);
+      const [region, setRegion] = useState(cfg.defaultRegion);
+      const [searchFilter, setSearchFilter] = useState('');
+      const [roundOrTxId, setRoundOrTxId] = useState('');
+      const [playerId, setPlayerId] = useState('');
+      const [copiedUrl, setCopiedUrl] = useState(false);
+
+      useEffect(() => {
+        setFromRange(cfg.defaultFrom);
+        setToRange(cfg.defaultTo);
+        setOrgId(cfg.defaultOrgId);
+        setRegion(cfg.defaultRegion);
+      }, [grafanaPlatform]);
+
+      const dashboardsUrl = useMemo(
+        () => buildGrafanaTargetUrl(grafanaPlatform, 'dashboards', { search: searchFilter }),
+        [grafanaPlatform, searchFilter]
+      );
+
+      const primaryActionUrl = useMemo(
+        () =>
+          buildGrafanaTargetUrl(
+            grafanaPlatform,
+            grafanaPlatform === 'aviator' ? 'logs' : 'explore',
+            {
+              from: fromRange,
+              to: toRange,
+              orgId,
+              region,
+              search: searchFilter,
+              roundId: roundOrTxId,
+              playerId
+            }
+          ),
+        [grafanaPlatform, fromRange, toRange, orgId, region, searchFilter, roundOrTxId, playerId]
+      );
+
+      const handleCopyLink = url => {
+        navigator.clipboard.writeText(url);
+        setCopiedUrl(true);
+        setTimeout(() => setCopiedUrl(false), 1800);
+      };
+
+      const handleAttachGrafanaContext = () => {
+        const lines = [
+          `[GRAFANA PLATFORM CONTEXT]: ${cfg.label} (${cfg.badge})`,
+          `- Dashboards URL: ${dashboardsUrl}`,
+          `- Active View / Logs / Explore URL: ${primaryActionUrl}`,
+          `- Time Range: ${fromRange} -> ${toRange} | orgId=${orgId}`,
+          grafanaPlatform === 'aviator'
+            ? `- Region: ${region} | Search/ProviderId/API: ${searchFilter || 'N/A'} | RoundId: ${roundOrTxId || 'N/A'} | PlayerId: ${playerId || 'N/A'}`
+            : `- Query/Filter/Service: ${searchFilter || 'N/A'} | ID/Ref: ${roundOrTxId || 'N/A'} | User/Player ID: ${playerId || 'N/A'}`
+        ];
+        onSendContextToAI(lines.join('\n'));
+      };
+
+      return (
+        <div className="bg-slate-900 border border-slate-700/90 rounded-xl p-3.5 sm:p-4 space-y-3 shadow-md">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                <BarChart2 className="w-4 h-4" />
+                Grafana Connector:
+              </span>
+
+              <div className="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => onSelectPlatform('aviator')}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                    grafanaPlatform === 'aviator'
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ✈️ Aviator Grafana
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPlatform('setantabet')}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                    grafanaPlatform === 'setantabet'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ⚽ SetantaBet Grafana
+                </button>
+              </div>
+
+              <span className="text-[11px] font-mono text-slate-400 hidden xl:inline">
+                {cfg.baseDashboardsUrl}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={dashboardsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-cyan-300 border border-slate-700 flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Dashboards ({grafanaPlatform === 'aviator' ? 'Aviator' : 'SetantaBet'})
+              </a>
+
+              <a
+                href={primaryActionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-300 border border-amber-500/40 flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                {grafanaPlatform === 'aviator' ? 'Open Aviator Logs' : 'Open SetantaBet Explore'}
+              </a>
+
+              <button
+                type="button"
+                onClick={() => handleCopyLink(primaryActionUrl)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 flex items-center gap-1"
+                title="დააკოპირე გენერირებული Grafana URL"
+              >
+                {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedUrl ? 'დაკოპირდა' : 'Copy URL'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleAttachGrafanaContext}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 text-xs font-semibold text-emerald-300 border border-emerald-500/40 flex items-center gap-1 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                ჩასვი AI კონტექსტში
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-0.5">orgId</label>
+              <input
+                value={orgId}
+                onChange={e => setOrgId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-slate-200"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-0.5">From</label>
+              <input
+                value={fromRange}
+                onChange={e => setFromRange(e.target.value)}
+                placeholder="now-6h / now-24h"
+                className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-slate-200"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-0.5">To</label>
+              <input
+                value={toRange}
+                onChange={e => setToRange(e.target.value)}
+                placeholder="now"
+                className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-slate-200"
+              />
+            </div>
+            {grafanaPlatform === 'aviator' ? (
+              <div>
+                <label className="text-[10px] text-slate-400 block mb-0.5">Region</label>
+                <select
+                  value={region}
+                  onChange={e => setRegion(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-cyan-300"
+                >
+                  {cfg.regions.map(r => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="text-[10px] text-slate-400 block mb-0.5">Env / Scope</label>
+                <select
+                  value={region}
+                  onChange={e => setRegion(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-emerald-300"
+                >
+                  {cfg.regions.map(r => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-0.5">
+                {grafanaPlatform === 'aviator' ? 'ProviderId / API / Search' : 'Dashboard / Query / Service'}
+              </label>
+              <input
+                value={searchFilter}
+                onChange={e => setSearchFilter(e.target.value)}
+                placeholder={grafanaPlatform === 'aviator' ? 'providerId ან host...' : 'sportsbook / odds / api...'}
+                className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-white"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-0.5">
+                {grafanaPlatform === 'aviator' ? 'Round / Player ID' : 'Bet / User ID'}
+              </label>
+              <input
+                value={roundOrTxId || playerId}
+                onChange={e => {
+                  setRoundOrTxId(e.target.value);
+                  setPlayerId(e.target.value);
+                }}
+                placeholder="ID (optional)..."
+                className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-white"
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // 8. IMAGE ATTACHMENT HELPER (PNG / JPG / WEBP, MAX 8MB)
+    // ============================================================================
     const DASHBOARD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
     const DASHBOARD_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
     function readDashboardImage(file) {
       return new Promise((resolve, reject) => {
         if (!file || !DASHBOARD_IMAGE_TYPES.has(file.type)) {
-          reject(new Error('გამოიყენეთ PNG, JPG ან WebP ფორმატის სურათი.'));
+          reject(new Error('გამოიყენეთ PNG, JPG ან WebP ფორმატის ფოტო/სქრინშოტი.'));
           return;
         }
         if (file.size > DASHBOARD_IMAGE_MAX_BYTES) {
-          reject(new Error('ფაილის ზომა არ უნდა აღემატებოდეს 8 MB-ს.'));
+          reject(new Error('ფოტოს ზომა არ უნდა აღემატებოდეს 8 MB-ს.'));
           return;
         }
         const reader = new FileReader();
-        reader.onerror = () => reject(new Error('სურათის წაკითხვა ვერ მოხერხდა.'));
+        reader.onerror = () => reject(new Error('ფოტოს წაკითხვა ვერ მოხერხდა.'));
         reader.onload = () => {
           const dataUrl = String(reader.result || '');
           const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
-          if (!match) return reject(new Error('სურათის ფორმატი ვერ დამუშავდა.'));
-          resolve({ name: file.name || 'dashboard screenshot', mimeType: match[1], base64: match[2], preview: dataUrl });
+          if (!match) return reject(new Error('ფოტოს ფორმატი ვერ დამუშავდა.'));
+          resolve({ name: file.name || 'attached-photo', mimeType: match[1], base64: match[2], preview: dataUrl });
         };
         reader.readAsDataURL(file);
       });
     }
 
+    // ============================================================================
+    // 9. MAIN APPLICATION
+    // ============================================================================
     function App() {
       const [workspaceView, setWorkspaceView] = useState('console');
-      const [activeModeId, setActiveModeId] = useState('general_chat');
+      const [activeModeId, setActiveModeId] = useState('auto_detect');
       const [environment, setEnvironment] = useState('Production');
+      const [grafanaPlatform, setGrafanaPlatform] = useState('aviator');
       const [strictKBMode, setStrictKBMode] = useState(true);
       const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -967,18 +1318,19 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       });
 
       const [inputText, setInputText] = useState('');
-      const [dashboardImage, setDashboardImage] = useState(null);
-      const [imageError, setImageError] = useState('');
-      const [imageDragOver, setImageDragOver] = useState(false);
-      const dashboardFileInputRef = useRef(null);
-      const addDashboardImage = async file => {
+      const [attachedPhoto, setAttachedPhoto] = useState(null);
+      const [photoError, setPhotoError] = useState('');
+      const [photoDragOver, setPhotoDragOver] = useState(false);
+      const photoFileInputRef = useRef(null);
+
+      const handleAttachPhotoFile = async file => {
         if (!file) return;
         try {
           const loaded = await readDashboardImage(file);
-          setDashboardImage(loaded);
-          setImageError('');
-        } catch (error) {
-          setImageError(error.message);
+          setAttachedPhoto(loaded);
+          setPhotoError('');
+        } catch (err) {
+          setPhotoError(err.message);
         }
       };
 
@@ -988,7 +1340,6 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       const [isLoading, setIsLoading] = useState(false);
       const [errorMsg, setErrorMsg] = useState('');
       const [redactedWarnings, setRedactedWarnings] = useState([]);
-      const [usedKBDocs, setUsedKBDocs] = useState([]);
       const [copiedFull, setCopiedFull] = useState(false);
       const [copiedJira, setCopiedJira] = useState(false);
       const [copiedWA, setCopiedWA] = useState(false);
@@ -1002,9 +1353,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       const [kbSaveNotice, setKbSaveNotice] = useState('');
       const [kbErrorNotice, setKbErrorNotice] = useState('');
       const [kbForm, setKbForm] = useState({ id: '', title: '', severity: 'P2 - High', category: 'Runbook', service: '', platform: 'Aviator', content: '' });
-      const fileInputRef = useRef(null);
 
-      // Save KB automatically to localStorage & optional Cloud JSON endpoint
       const persistKB = async updatedList => {
         const merged = mergeWithCompanyKB(updatedList);
         setKbDocs(merged);
@@ -1022,7 +1371,6 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         }
       };
 
-      // Pull from optional Cloud REST URL on load if configured
       useEffect(() => {
         if (!cloudRestUrl.trim()) return;
         fetch(cloudRestUrl.trim())
@@ -1052,7 +1400,6 @@ Respond in Georgian (ქართული), keeping technical terms in English:
       };
 
       const currentMode = ALL_MODES.find(m => m.id === activeModeId) || ALL_MODES[0];
-      const parsedMetrics = useMemo(() => inputText.trim() ? preParseLogs(inputText) : null, [inputText]);
       const extractedJira = useMemo(() => extractBlockByLangOrHeading(response, 'jira'), [response]);
       const extractedWA = useMemo(() => extractBlockByLangOrHeading(response, 'whatsapp'), [response]);
 
@@ -1145,8 +1492,8 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
       const handleAnalyze = async (overridePrompt = null, overrideModeId = null) => {
         const rawInput = overridePrompt !== null ? overridePrompt : inputText;
-        const attachedImage = overridePrompt === null ? dashboardImage : null;
-        if (!rawInput.trim() && !attachedImage) return;
+        const photoToSend = overridePrompt === null ? attachedPhoto : null;
+        if (!rawInput.trim() && !photoToSend) return;
         if (!apiKey.trim()) {
           setSettingsOpen(true);
           setErrorMsg('გთხოვთ შეიყვანოთ Gemini API Key პარამეტრების ფანჯარაში.');
@@ -1166,36 +1513,64 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         const { sanitized, warnings } = sanitizeInput(rawInput);
         setRedactedWarnings(warnings);
 
-        const isGeneralChat = resMode === 'general_chat';
-        const matchedDocs = isGeneralChat ? [] : retrieveKBDocs(sanitized, kbDocs, strictKBMode);
-        setUsedKBDocs(matchedDocs);
+        const isConversational = resMode === 'general_chat';
+        const matchedDocs = isConversational ? [] : retrieveKBDocs(sanitized, kbDocs, strictKBMode);
 
         const ragContext = matchedDocs.length
           ? matchedDocs.map((d, i) => `Source #${i + 1} [Company Runbook: ${d.id}] | ${d.title}\n${d.content}`).join('\n\n---\n\n')
           : 'No matching Runbook found in Company Knowledge Base.';
 
-        const sysPrompt = isGeneralChat
-          ? 'You are a helpful AI assistant. Reply naturally in Georgian unless the user requests another language. Answer greetings briefly and conversationally. Do not force NOC reports, Jira comments, or an eight-section template. Never invent internal company facts.'
-          : buildSystemPrompt(strictKBMode, getGeorgianReportGreeting(new Date()));
-        const fullPrompt = `[MODE]: ${targetMode.name}\n[ENV]: ${environment}\n[COMPANY KNOWLEDGE BASE]:\n${ragContext}\n\n[INPUT]:\n${sanitized}`;
-        const imageInstruction = 'გააანალიზე მიმაგრებული დეშბორდის Screenshot: აღწერე ხილული Panels, მეტრიკები, დროის დიაპაზონი, უცნაური პიკები და შესაძლო პრობლემები. არ გამოიგონო წაუკითხავი რიცხვები; მიუთითე რა ვერ ჩანს და რა დამატებითი შემოწმებაა საჭირო.';
-        const userText = isGeneralChat
-          ? (sanitized || 'გთხოვ, გააანალიზე ეს დეშბორდი.')
-          : (fullPrompt + (attachedImage ? `\n\n[SCREENSHOT TASK]: ${imageInstruction}` : ''));
-        const userParts = [{ text: attachedImage && isGeneralChat ? `${userText}\n\n${imageInstruction}` : userText }];
-        if (attachedImage) userParts.push({ inline_data: { mime_type: attachedImage.mimeType, data: attachedImage.base64 } });
-        const contents = isGeneralChat
-          ? [...chatHistory.slice(-8), { role: 'user', parts: userParts }]
-          : [{ role: 'user', parts: userParts }];
+        const photoPrompt = 'გააანალიზე მიმაგრებული ფოტო/სქრინშოტი: აღწერე რა ჩანს, მნიშვნელოვანი დეტალები ან მეტრიკები/პანელები, და თუ რამე ბუნდოვანია ან არ იკითხება, პირდაპირ მიუთითე.';
+
+        let sysPrompt;
+        let userText;
+        let contents;
+
+        if (isConversational) {
+          sysPrompt = buildGeneralChatPrompt();
+          userText = sanitized
+            ? (photoToSend ? `${sanitized}\n\n${photoPrompt}` : sanitized)
+            : photoPrompt;
+          const userParts = [{ text: userText }];
+          if (photoToSend) {
+            userParts.push({ inline_data: { mime_type: photoToSend.mimeType, data: photoToSend.base64 } });
+          }
+          contents = [
+            ...chatHistory.slice(-8),
+            { role: 'user', parts: userParts }
+          ];
+        } else {
+          sysPrompt = buildSystemPrompt(strictKBMode, getGeorgianReportGreeting(new Date()));
+          const detectedPlatform =
+            /setanta|grafana\.setanta\.bet/i.test(sanitized)
+              ? 'SetantaBet Grafana (https://grafana.setanta.bet/dashboards)'
+              : grafanaPlatform === 'setantabet'
+              ? 'SetantaBet Grafana (https://grafana.setanta.bet/dashboards)'
+              : 'Aviator Grafana (https://monitor.crash.aviator.studio/dashboards)';
+          const baseText = `[MODE]: ${targetMode.name}\n[ENV]: ${environment}\n[GRAFANA TARGET]: ${detectedPlatform}\n[COMPANY KNOWLEDGE BASE]:\n${ragContext}\n\n[INPUT]:\n${sanitized || 'იხილეთ მიმაგრებული ფოტო/სქრინშოტი.'}`;
+          userText = photoToSend ? `${baseText}\n\n[PHOTO TASK]: ${photoPrompt}` : baseText;
+          const userParts = [{ text: userText }];
+          if (photoToSend) {
+            userParts.push({ inline_data: { mime_type: photoToSend.mimeType, data: photoToSend.base64 } });
+          }
+          contents = [{ role: 'user', parts: userParts }];
+        }
 
         try {
           const text = await callGeminiStandalone(
             { contents, systemInstruction: { parts: [{ text: sysPrompt }] } },
             apiKey
           );
-          // Keep only text in chat history: screenshots are single-turn uploads.
-          if (isGeneralChat) setChatHistory(previous => [...previous, { role: 'user', parts: [{ text: userText }] }, { role: 'model', parts: [{ text }] }].slice(-12));
-          if (attachedImage) setDashboardImage(null);
+          if (isConversational) {
+            setChatHistory(prev => [
+              ...prev,
+              { role: 'user', parts: [{ text: sanitized || '[ფოტო]' }] },
+              { role: 'model', parts: [{ text }] }
+            ].slice(-12));
+          }
+          if (photoToSend) {
+            setAttachedPhoto(null);
+          }
           setResponse(text);
         } catch (err) {
           setErrorMsg(err.message);
@@ -1214,7 +1589,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                 <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center"><Shield className="w-5 h-5 text-slate-950" /></div>
                 <div>
                   <h1 className="text-sm sm:text-base font-bold text-white">AI NOC Engineer <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 ml-1">STANDALONE WEB APP</span></h1>
-                  <p className="text-[11px] text-slate-400 hidden sm:block">Zero Re-Hosting Edition • RB-AVIATOR-001 &amp; RB-AVIATOR-002 Preloaded</p>
+                  <p className="text-[11px] text-slate-400 hidden sm:block">Aviator &amp; SetantaBet Grafana • Photo Input • Smart Chat</p>
                 </div>
 
                 <div className="hidden md:flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 ml-3 text-xs">
@@ -1261,7 +1636,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   <div>
                     <label className="font-semibold text-slate-200 block mb-1">1. Gemini API Key (ერთჯერადი შეყვანა):</label>
                     <p className="text-xs text-slate-400 mb-2">
-                      აიღეთ Gemini API Key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline">aistudio.google.com/apikey</a>-დან (შეიძლება იწყებოდეს <code>AIza...</code> ან <code>AQ.</code>-ით) და ჩასვით აქ:
+                      აიღეთ გასაღები <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline">aistudio.google.com/apikey</a>-დან და ჩასვით აქ:
                     </p>
                     <input
                       type="password"
@@ -1279,7 +1654,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   <div className="pt-3 border-t border-slate-800">
                     <label className="font-semibold text-slate-200 block mb-1">2. საერთო Cloud JSON URL (არასავალდებულო — გუნდური სინქრონიზაციისთვის):</label>
                     <p className="text-xs text-slate-400 mb-2">
-                      Runbook-ები ისედაც ავტომატურად ინახება თქვენს ბრაუზერში. თუ გსურთ სხვა კომპიუტერებთანაც სინქრონდებოდეს, შეგიძლიათ ჩასვათ Firebase Realtime DB URL (მაგ. <code>https://your-db.firebaseio.com/runbooks.json</code>):
+                      Runbook-ები ისედაც ავტომატურად ინახება თქვენს ბრაუზერში. თუ გსურთ სხვა კომპიუტერებთანაც სინქრონდებოდეს, შეგიძლიათ ჩასვათ Cloud JSON URL:
                     </p>
                     <input
                       type="text"
@@ -1323,7 +1698,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                 <span className="px-2 py-0.5 rounded-full bg-slate-950">{kbDocs.length}</span>
               </button>
 
-              <div className="pt-3 mt-2 border-t border-slate-800 px-2 py-1 text-[11px] font-bold uppercase text-slate-500">NOC AI Modes (1–10)</div>
+              <div className="pt-3 mt-2 border-t border-slate-800 px-2 py-1 text-[11px] font-bold uppercase text-slate-500">Chat &amp; NOC AI Modes</div>
               {CORE_NOC_MODES.map(m => {
                 const Icon = m.icon;
                 const active = workspaceView === 'console' && activeModeId === m.id;
@@ -1368,14 +1743,14 @@ Respond in Georgian (ქართული), keeping technical terms in English:
 
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
                     <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-                      <button onClick={() => setKbImportTab('smart_ai')} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kbImportTab === 'smart_ai' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-950 text-slate-400'}`}>🤖 AI Smart Importer (პორტალიდან ტექსტის ჩასმა)</button>
+                      <button onClick={() => setKbImportTab('smart_ai')} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kbImportTab === 'smart_ai' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-950 text-slate-400'}`}>🤖 AI Smart Importer (ტექსტის ჩასმა)</button>
                       <button onClick={() => setKbImportTab('chat_json')} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kbImportTab === 'chat_json' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-slate-950 text-slate-400'}`}>⚡ Chat JSON Sync</button>
                       <button onClick={() => setKbImportTab('manual')} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${kbImportTab === 'manual' ? 'bg-slate-800 text-white' : 'bg-slate-950 text-slate-400'}`}>➕ ხელით დამატება</button>
                     </div>
 
                     {kbImportTab === 'smart_ai' && (
                       <form onSubmit={handleSmartAIImport} className="space-y-3">
-                        <textarea rows={6} value={smartRawInput} onChange={e => setSmartRawInput(e.target.value)} placeholder="ჩააკოპირეთ ნებისმიერი Runbook-ის ნედლი ტექსტი თქვენი პორტალიდან (192.168.200.191:3000) — AI თავად დაასტრუქტურირებს და შეინახავს..." className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-200" required />
+                        <textarea rows={6} value={smartRawInput} onChange={e => setSmartRawInput(e.target.value)} placeholder="ჩააკოპირეთ ნებისმიერი Runbook-ის ნედლი ტექსტი — AI თავად დაასტრუქტურირებს და შეინახავს..." className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-200" required />
                         <button type="submit" disabled={isStructuringKB} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
                           {isStructuringKB ? 'AI ამუშავებს...' : '🤖 AI სტრუქტურირება და შენახვა'}
                         </button>
@@ -1392,7 +1767,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                     {kbImportTab === 'manual' && (
                       <form onSubmit={handleManualAdd} className="space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          <input placeholder="ID (მაგ: RB-AVIATOR-003)" value={kbForm.id} onChange={e => setKbForm({ ...kbForm, id: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                          <input placeholder="ID (მაგ: RB-SETANTABET-002)" value={kbForm.id} onChange={e => setKbForm({ ...kbForm, id: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
                           <input placeholder="სათაური *" value={kbForm.title} onChange={e => setKbForm({ ...kbForm, title: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" required />
                           <input placeholder="სერვისი" value={kbForm.service} onChange={e => setKbForm({ ...kbForm, service: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
                         </div>
@@ -1410,7 +1785,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                             <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold">{d.id}</span>
                             <span className="font-semibold text-sm text-white">{d.title}</span>
                           </div>
-                          {d.id !== 'RB-AVIATOR-001' && d.id !== 'RB-AVIATOR-002' && (
+                          {d.id !== 'RB-AVIATOR-001' && d.id !== 'RB-AVIATOR-002' && d.id !== 'RB-SETANTABET-001' && (
                             <button onClick={() => persistKB(kbDocs.filter(x => x.id !== d.id))} className="text-slate-400 hover:text-red-400"><Trash2 className="w-4 h-4" /></button>
                           )}
                         </div>
@@ -1421,10 +1796,31 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                 </div>
               ) : (
                 <div className="space-y-5">
+                  <MultiGrafanaConnectorBar
+                    grafanaPlatform={grafanaPlatform}
+                    onSelectPlatform={plat => {
+                      setGrafanaPlatform(plat);
+                      if (plat === 'setantabet' && activeModeId === 'aviator_url_validator') {
+                        setActiveModeId('auto_detect');
+                      }
+                    }}
+                    onSendContextToAI={ctxText => {
+                      setInputText(prev => (prev.trim() ? `${prev.trim()}\n\n${ctxText}` : ctxText));
+                    }}
+                    isLoading={isLoading}
+                  />
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-xl font-bold text-white">{currentMode.number}. {currentMode.name} <span className="text-sm font-normal text-slate-400">({currentMode.kaName})</span></h2>
-                      <p className="text-xs text-slate-400">{currentMode.description}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div>
+                        <h2 className="text-xl font-bold text-white">{currentMode.number}. {currentMode.name} <span className="text-sm font-normal text-slate-400">({currentMode.kaName})</span></h2>
+                        <p className="text-xs text-slate-400">{currentMode.description}</p>
+                      </div>
+                      {detectedModeBadge && (
+                        <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-mono">
+                          {detectedModeBadge}
+                        </span>
+                      )}
                     </div>
                     <select value={environment} onChange={e => setEnvironment(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
                       <option value="Production">Env: Production</option>
@@ -1456,40 +1852,86 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   )}
 
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-                    <textarea rows={5} value={inputText} onChange={e => setInputText(e.target.value)} onPaste={e => {
-                      const pasted = Array.from(e.clipboardData?.items || []).find(item => item.kind === 'file' && item.type.startsWith('image/'));
-                      if (pasted) { e.preventDefault(); addDashboardImage(pasted.getAsFile()); }
-                    }} placeholder={currentMode.placeholder} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-sm font-mono text-slate-100" />
+                    <textarea
+                      rows={5}
+                      value={inputText}
+                      onChange={e => setInputText(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey && !isLoading && (inputText.trim() || attachedPhoto)) {
+                          e.preventDefault();
+                          handleAnalyze();
+                        }
+                      }}
+                      onPaste={e => {
+                        const pastedFile = Array.from(e.clipboardData?.items || []).find(item => item.kind === 'file' && item.type.startsWith('image/'));
+                        if (pastedFile) {
+                          e.preventDefault();
+                          handleAttachPhotoFile(pastedFile.getAsFile());
+                        }
+                      }}
+                      placeholder={currentMode.placeholder}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-sm font-mono text-slate-100"
+                    />
+
+                    {/* PHOTO / SCREENSHOT ATTACHMENT ZONE */}
                     <div
-                      onDragOver={e => { e.preventDefault(); setImageDragOver(true); }}
-                      onDragLeave={e => { e.preventDefault(); setImageDragOver(false); }}
-                      onDrop={e => { e.preventDefault(); setImageDragOver(false); addDashboardImage(e.dataTransfer?.files?.[0]); }}
-                      className={`rounded-xl border border-dashed p-3 ${imageDragOver ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-700 bg-slate-950/60'}`}
+                      onDragOver={e => { e.preventDefault(); setPhotoDragOver(true); }}
+                      onDragLeave={e => { e.preventDefault(); setPhotoDragOver(false); }}
+                      onDrop={e => {
+                        e.preventDefault();
+                        setPhotoDragOver(false);
+                        handleAttachPhotoFile(e.dataTransfer?.files?.[0]);
+                      }}
+                      className={`rounded-xl border border-dashed p-3 transition-colors ${photoDragOver ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-700 bg-slate-950/60'}`}
                     >
-                      <input ref={dashboardFileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => { addDashboardImage(e.target.files?.[0]); e.target.value = ''; }} />
+                      <input
+                        ref={photoFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={e => {
+                          handleAttachPhotoFile(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-xs text-slate-300">
-                          <Upload className="w-4 h-4 text-cyan-400" />
-                          <span>Grafana / Tableau Screenshot — PNG, JPG, WebP (მაქს. 8 MB). შეგიძლია ჩააგდო ან Ctrl+V-ით ჩასვა.</span>
+                          <Upload className="w-4 h-4 text-cyan-400 shrink-0" />
+                          <span>ფოტოს / სქრინშოტის ჩასმა — PNG, JPG, WebP (მაქს. 8 MB). შეგიძლიათ აირჩიოთ, ჩააგდოთ ან <code className="text-cyan-300">Ctrl+V</code>-ით ჩასვათ.</span>
                         </div>
-                        <button type="button" disabled={isLoading} onClick={() => dashboardFileInputRef.current?.click()} className="px-3 py-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 text-xs font-semibold disabled:opacity-50">📷 ფოტოს დამატება</button>
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => photoFileInputRef.current?.click()}
+                          className="px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-xs font-semibold disabled:opacity-50"
+                        >
+                          📷 ფოტოს დამატება
+                        </button>
                       </div>
-                      {dashboardImage && (
+
+                      {attachedPhoto && (
                         <div className="mt-3 space-y-2">
                           <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
-                            <span className="truncate">{dashboardImage.name} — მზადაა გასაანალიზებლად</span>
-                            <button type="button" disabled={isLoading} onClick={() => setDashboardImage(null)} className="text-red-300 hover:text-red-200 flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> წაშლა</button>
+                            <span className="truncate font-mono text-emerald-300">{attachedPhoto.name} — მზადაა გასაგზავნად</span>
+                            <button
+                              type="button"
+                              disabled={isLoading}
+                              onClick={() => setAttachedPhoto(null)}
+                              className="text-red-300 hover:text-red-200 flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> წაშლა
+                            </button>
                           </div>
-                          <img src={dashboardImage.preview} alt="Dashboard screenshot preview" className="max-h-96 w-full object-contain rounded-lg border border-slate-700 bg-slate-900" />
+                          <img src={attachedPhoto.preview} alt="Attached preview" className="max-h-80 w-full object-contain rounded-lg border border-slate-700 bg-slate-900" />
                         </div>
                       )}
-                      {imageError && <p role="alert" className="mt-2 text-xs text-red-300">{imageError}</p>}
-                      <p className="mt-2 text-[11px] text-amber-300/90">უსაფრთხოება: გაგზავნამდე დაფარეთ პირადი მონაცემები, ტოკენები და კონფიდენციალური ინფორმაცია. Screenshot იგზავნება Gemini API-ში.</p>
+                      {photoError && <p role="alert" className="mt-2 text-xs text-red-300">{photoError}</p>}
                     </div>
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-slate-400">Active KB: <strong className="text-emerald-400">{kbDocs.length} Runbooks</strong> | Secret Masking: <strong className="text-emerald-400">ON</strong></span>
-                      <button onClick={() => handleAnalyze()} disabled={isLoading || (!inputText.trim() && !dashboardImage)} className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2">
-                        {isLoading ? <><Activity className="w-4 h-4 animate-spin" /> მიმდინარეობს ანალიზი...</> : <><Play className="w-4 h-4 fill-current" /> გაანალიზე (Live AI)</>}
+                      <button onClick={() => handleAnalyze()} disabled={isLoading || (!inputText.trim() && !attachedPhoto)} className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2">
+                        {isLoading ? <><Activity className="w-4 h-4 animate-spin" /> მიმდინარეობს პასუხი...</> : <><Play className="w-4 h-4 fill-current" /> გაგზავნა / ანალიზი</>}
                       </button>
                     </div>
                   </div>
@@ -1510,7 +1952,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
                   {response && !isLoading && (
                     <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
                       <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">AI NOC Engineer — დიაგნოსტიკა</span>
+                        <span className="text-sm font-semibold text-white">AI პასუხი</span>
                         <div className="flex gap-2">
                           {extractedWA && (
                             <button onClick={() => { navigator.clipboard.writeText(extractedWA); setCopiedWA(true); setTimeout(() => setCopiedWA(false), 1800); }} className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">
