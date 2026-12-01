@@ -467,9 +467,8 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         throw new Error('გთხოვთ ზედა მარჯვენა კუთხეში დააჭიროთ "API Key Setup" ღილაკს და ერთხელ შეიყვანოთ Gemini API Key (aistudio.google.com/apikey).');
       }
 
-      const modelName = 'gemini-3.8-flash';
       const modelId = 'models/gemini-3.8-flash';
-      let lastErr = null;
+      const interactionsEndpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
       const systemInstructionText = Array.isArray(payload?.systemInstruction?.parts)
         ? payload.systemInstruction.parts.map(p => p?.text || '').filter(Boolean).join('
@@ -509,7 +508,6 @@ Respond in Georgian (ქართული), keeping technical terms in English:
         };
       }
 
-      const interactionsEndpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
       const authAttempts = trimmedKey.startsWith('ya29.')
         ? [{
             url: interactionsEndpoint,
@@ -530,6 +528,7 @@ Respond in Georgian (ქართული), keeping technical terms in English:
             }
           ];
 
+      let lastErr = null;
       for (let i = 0; i < authAttempts.length; i++) {
         const att = authAttempts[i];
         try {
