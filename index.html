@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI NOC Engineer V11 — SetantaBet Bridge</title>
+  <title>AI NOC Engineer V12 — SetantaBet Bridge</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
   {
@@ -1061,15 +1061,30 @@ function App() {
     const [bridgeConsent, setBridgeConsent] = useState(false);
     const [approvedContext, setApprovedContext] = useState(false);
     const [autoBridge, setAutoBridge] = useState(true);
-    const [bridgeId, setBridgeId] = useState(() => localStorage.getItem('noc_bridge_extension_id') || '');
+    const [bridgeId, setBridgeId] = useState(() => localStorage.getItem('noc_bridge_extension_id_v12') || '');
     const [bridgeBusy, setBridgeBusy] = useState(false);
-    const requestBridge = async () => {
-        if (!/^[a-p]{32}$/.test(bridgeId.trim()) || !globalThis.chrome?.runtime?.sendMessage) throw new Error('Use the approved Noc-Agent HTTPS page and enter the Bridge 1.0 extension ID.');
-        const result = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error('Bridge timed out')), 95000);
-            try { chrome.runtime.sendMessage(bridgeId.trim(), {type:'NOC_SNAPSHOT_V1'}, r => {clearTimeout(timer);const e=chrome.runtime.lastError;if(e)reject(new Error(e.message));else resolve(r);}); } catch(e) {clearTimeout(timer);reject(e);}
-        });
-        if (!result?.ok) throw new Error(result?.error || 'Bridge unavailable');
+    const [metricNames,setMetricNames] = useState([]);
+    const [metricName,setMetricName] = useState('');
+    const [rangeFrom,setRangeFrom] = useState('');
+    const [rangeTo,setRangeTo] = useState('');
+    const bridgeMessage = async message => {
+        if (!/^[a-p]{32}$/.test(bridgeId.trim()) || !globalThis.chrome?.runtime?.sendMessage) throw new Error('Enter Bridge 1.2 extension ID on approved HTTPS page.');
+        return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Bridge timed out')),95000);try{chrome.runtime.sendMessage(bridgeId.trim(),message,r=>{clearTimeout(timer);const e=chrome.runtime.lastError;if(e)reject(new Error(e.message));else if(!r?.ok)reject(new Error(r?.error||'Bridge unavailable'));else resolve(r);});}catch(e){clearTimeout(timer);reject(e);}});
+    };
+    const refreshCatalog = async () => {setBridgeBusy(true);setBridgeError('');try{const r=await bridgeMessage({type:'NOC_METRIC_CATALOG'});setMetricNames(Array.isArray(r.names)?r.names.filter(x=>typeof x==='string').slice(0,12):[]);}catch(e){setBridgeError(e.message);}finally{setBridgeBusy(false);}};
+    const getSelection = (question='') => {
+        const q=question.toLowerCase();
+        const matched=metricNames.filter(n=>n.toLowerCase().split('/').map(x=>x.trim()).some(x=>x.length>=3&&q.includes(x)));
+        const name=metricName||(matched.length===1?matched[0]:'');
+        if(!name)return null;
+        const parse=x=>Date.parse(x+':00+04:00');
+        const from=parse(rangeFrom),to=parse(rangeTo);
+        if(!Number.isFinite(from)||!Number.isFinite(to)||from>=to)throw new Error('Select valid From and To dates in Tbilisi time (UTC+4).');
+        return {name,from,to};
+    };
+    const requestBridge = async (question='') => {
+        const selection=getSelection(question);
+        const result=await bridgeMessage({type:'NOC_SNAPSHOT_V1',...(selection?{selection}:{})});
         const d=normalizeBridge(result.data);
         setBridgeSummary(d);
         return d;
@@ -1078,7 +1093,7 @@ function App() {
     const normalizeMetrics = m => {
         if(!m || !Array.isArray(m.items)) return {status:'not_collected'};
         const statuses=['connected','no_data','query_error','http_error','connection_failed'];
-        return {status:m.status==='connected'?'connected':'partial_or_failed',items:m.items.slice(0,8).map(x=>({name:sanitizeInput(String(x.name||'Metric').slice(0,80)).sanitized,window:x.window==='previous_30m'?'previous_30m':'last_30m',from:Number.isFinite(Date.parse(x.from))?new Date(x.from).toISOString():null,to:Number.isFinite(Date.parse(x.to))?new Date(x.to).toISOString():null,status:statuses.includes(x.status)?x.status:'query_error',http_status:Number.isInteger(x.http_status)?x.http_status:null,truncated:Boolean(x.truncated),series:Array.isArray(x.series)?x.series.slice(0,20).map(y=>Object.fromEntries(['series','samples','min','max','mean','latest'].map(k=>[k,Number.isFinite(y[k])?y[k]:null]).concat([['latest_at',Number.isFinite(Date.parse(y.latest_at))?new Date(y.latest_at).toISOString():null]]))):[]}))};
+        return {status:m.status==='connected'?'connected':'partial_or_failed',items:m.items.slice(0,8).map(x=>({name:sanitizeInput(String(x.name||'Metric').slice(0,80)).sanitized,window:x.window==='selected_range'?'selected_range':x.window==='previous_30m'?'previous_30m':'last_30m',period_total:Number.isFinite(x.period_total)?x.period_total:null,query_mode:x.query_mode==='instant'?'instant':'range',interpretation:sanitizeInput(String(x.interpretation||'').slice(0,250)).sanitized,from:Number.isFinite(Date.parse(x.from))?new Date(x.from).toISOString():null,to:Number.isFinite(Date.parse(x.to))?new Date(x.to).toISOString():null,status:statuses.includes(x.status)?x.status:'query_error',http_status:Number.isInteger(x.http_status)?x.http_status:null,truncated:Boolean(x.truncated),series:Array.isArray(x.series)?x.series.slice(0,20).map(y=>Object.fromEntries(['series','samples','min','max','mean','latest'].map(k=>[k,Number.isFinite(y[k])?y[k]:null]).concat([['latest_at',Number.isFinite(Date.parse(y.latest_at))?new Date(y.latest_at).toISOString():null]]))):[]}))};
     };
     const normalizeBridge = (d) => {
             if (d.schema !== 'noc-grafana-summary-v1' || d.platform !== 'setantabet' || !Number.isFinite(Date.parse(d.fetched_at)))
@@ -1299,7 +1314,7 @@ function App() {
         const chosenPlatform = /aviator/i.test(sanitized) ? 'aviator' : /setanta/i.test(sanitized) ? 'setantabet' : grafanaPlatform;
         let evidence = chosenPlatform === 'setantabet' && bridgeConsent ? bridgeSummary : null;
         if (chosenPlatform === 'setantabet' && autoBridge && bridgeConsent) {
-            try { evidence = await requestBridge(); setBridgeError(''); }
+            try { evidence = await requestBridge(sanitized); setBridgeError(''); }
             catch(e) { evidence=null;setBridgeError(e.message);setErrorMsg('Grafana Bridge: '+e.message);setIsLoading(false);return; }
         }
         const matchedDocs = isConversational || !approvedContext ? [] : retrieveKBDocs(sanitized, kbDocs.filter(d => !d.platform || String(d.platform).toLowerCase().replace(/\s/g, '') === chosenPlatform || String(d.platform).toLowerCase() === 'all'), strictKBMode);
@@ -1339,7 +1354,7 @@ function App() {
             }
             contents = [{ role: 'user', parts: userParts }];
         }
-        sysPrompt += '\nHTTP 200 proves endpoint reachability only, not infrastructure health. Never infer system health from API response time or alert counts. State the evidence timestamp, missing metrics, and uncertainty. Do not invent alert names or root causes.';
+        sysPrompt += '\nHTTP 200 proves endpoint reachability only, not infrastructure health. Never infer system health from API response time or alert counts. Only report an event total if a verified period_total is present for the exact requested interval; never sum rate samples or use mean/max/latest as event counts. Dates selected by user are in UTC+4; if the requested interval differs, state mismatch and ask to adjust date fields. State the evidence timestamp, missing metrics, and uncertainty. Do not invent alert names or root causes.';
         try {
             const text = await callGeminiStandalone({ contents, systemInstruction: { parts: [{ text: sysPrompt }] } }, apiKey);
             if (isConversational && !evidence && !photoToSend) {
@@ -1512,9 +1527,13 @@ function App() {
                                     setInputText(prev => prev + '\n\n[READ-ONLY GRAFANA EVIDENCE]\n' + JSON.stringify(live));
                                 } } }, "Attach evidence to chat"))) : React.createElement("p", { className: "text-xs text-amber-300" }, "Live API requires the private backend. Links alone do not provide metrics.")),
                 React.createElement("div", { className: "bg-slate-900 border border-cyan-800 rounded-xl p-4 space-y-3" },
-                    React.createElement("strong", null, "V11 \u00B7 SetantaBet Chrome Bridge"),
-                    React.createElement("p", { className: "text-xs text-slate-400" }, "Bridge 1.0: on-demand monitoring snapshot. No token access from this page. Optional approved alert details and Prometheus summaries. Use only on company-approved hosting."),
-                    React.createElement("input", { value: bridgeId, placeholder: "Bridge 1.0 Extension ID", className: "w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs", onChange:e=>{setBridgeId(e.target.value);localStorage.setItem('noc_bridge_extension_id',e.target.value);} }),
+                    React.createElement("strong", null, "V12 \u00B7 SetantaBet Chrome Bridge"),
+                    React.createElement("p", { className: "text-xs text-slate-400" }, "Bridge 1.2: on-demand monitoring snapshot. No token access from this page. Optional approved alert details and Prometheus summaries. Use only on company-approved hosting."),
+                    React.createElement("input", { value: bridgeId, placeholder: "Bridge 1.2 Extension ID", className: "w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs", onChange:e=>{setBridgeId(e.target.value);localStorage.setItem('noc_bridge_extension_id_v12',e.target.value);} }),
+                    React.createElement("button", {disabled:bridgeBusy||isLoading,onClick:refreshCatalog,className:"bg-slate-700 rounded p-2 text-xs"}, "Load approved discovered metrics"),
+                    React.createElement("select", {value:metricName,onChange:e=>setMetricName(e.target.value),className:"w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs"},React.createElement("option",{value:""},"Auto-match metric alias in question / snapshot only"),metricNames.map(n=>React.createElement("option",{key:n,value:n},n))),
+                    React.createElement("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"},React.createElement("label",null,"From (Tbilisi UTC+4)",React.createElement("input",{type:"datetime-local",value:rangeFrom,onChange:e=>setRangeFrom(e.target.value),className:"w-full bg-slate-950 border border-slate-700 rounded p-2"})),React.createElement("label",null,"To (Tbilisi UTC+4)",React.createElement("input",{type:"datetime-local",value:rangeTo,onChange:e=>setRangeTo(e.target.value),className:"w-full bg-slate-950 border border-slate-700 rounded p-2"}))),
+                    React.createElement("p",{className:"text-xs text-slate-400"},"Discover and approve a panel query in the extension first. For midnight crossings select the next date in To. No arbitrary AI-generated queries."),
                     React.createElement("button", { disabled:bridgeBusy||isLoading, onClick:refreshBridge, className:"bg-cyan-700 rounded p-2 text-xs" }, bridgeBusy?"Fetching...":"Fetch fresh Grafana snapshot"),
                     React.createElement("label", {className:"flex items-center gap-2 text-xs"}, React.createElement("input", {type:"checkbox",checked:autoBridge,onChange:e=>setAutoBridge(e.target.checked)}), "Refresh SetantaBet snapshot on every approved SetantaBet chat request"),
                     React.createElement("label", {className:"flex items-center gap-2 text-xs"}, React.createElement("input", {type:"checkbox",checked:bridgeConsent,onChange:e=>{setBridgeConsent(e.target.checked);if(!e.target.checked)setChatHistory([]);}}), "Company approved sending Grafana approved monitoring summaries to Gemini (this page session)"),
