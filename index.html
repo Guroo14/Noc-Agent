@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI NOC Engineer Ultimate V4 — Grafana + PagerDuty + Aviator</title>
+  <title>AI NOC Engineer Ultimate V4.1 — Grafana + PagerDuty + Aviator</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
   {
@@ -712,7 +712,7 @@ function readDashboardImage(file) {
 
 function AviatorWorkspace({bridgeId}) {
  const [message,setMessage]=useState('');
- const open=()=>{if(!/^[a-p]{32}$/.test(bridgeId.trim())||!globalThis.chrome?.runtime?.sendMessage){setMessage('Enter V4 Extension ID below and open approved HTTPS deployment.');return;}chrome.runtime.sendMessage(bridgeId.trim(),{type:'NOC_AVIATOR_OPEN'},r=>{setMessage(chrome.runtime.lastError?.message||(!r?.ok?r?.error:'Aviator local workspace opened. Paste Slack alert there.'));});};
+ const open=()=>{if(!/^[a-p]{32}$/.test(bridgeId.trim())||!globalThis.chrome?.runtime?.sendMessage){setMessage('Enter V4.1 Extension ID below and open approved HTTPS deployment.');return;}chrome.runtime.sendMessage(bridgeId.trim(),{type:'NOC_AVIATOR_OPEN'},r=>{setMessage(chrome.runtime.lastError?.message||(!r?.ok?r?.error:'Aviator local workspace opened. Paste Slack alert there.'));});};
  return React.createElement('section',{className:'rounded-xl border border-cyan-800 bg-slate-900 p-4 space-y-2'},React.createElement('h3',{className:'font-bold text-cyan-300'},'AVIATOR · Casino Activity V3'),React.createElement('p',{className:'text-sm text-slate-300'},'Slack alert → Casino search → Activity comparison → Provider decision → Watchlist. Local read-only workspace; no Slack token.'),React.createElement('button',{className:'rounded bg-cyan-800 px-3 py-2 text-white',onClick:open},'Open Aviator workspace'),React.createElement('p',{className:'text-xs text-slate-400'},message));
 }
 function UltimateMonitor({bridgeId,setBridgeId,bridgeMessage,bridgeConsent,setBridgeConsent,onAttach,attached,onClear,isLoading}) {
