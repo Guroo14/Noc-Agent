@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI NOC Engineer Ultimate — Grafana + PagerDuty</title>
+  <title>AI NOC Engineer Ultimate V3 — Grafana + PagerDuty + Aviator</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
   {
@@ -710,6 +710,11 @@ function readDashboardImage(file) {
 // 9. MAIN APPLICATION
 // ============================================================================
 
+function AviatorWorkspace({bridgeId}) {
+ const [message,setMessage]=useState('');
+ const open=()=>{if(!/^[a-p]{32}$/.test(bridgeId.trim())||!globalThis.chrome?.runtime?.sendMessage){setMessage('Enter V3 Extension ID below and open approved HTTPS deployment.');return;}chrome.runtime.sendMessage(bridgeId.trim(),{type:'NOC_AVIATOR_OPEN'},r=>{setMessage(chrome.runtime.lastError?.message||(!r?.ok?r?.error:'Aviator local workspace opened. Paste Slack alert there.'));});};
+ return React.createElement('section',{className:'rounded-xl border border-cyan-800 bg-slate-900 p-4 space-y-2'},React.createElement('h3',{className:'font-bold text-cyan-300'},'AVIATOR · Casino Activity V3'),React.createElement('p',{className:'text-sm text-slate-300'},'Slack alert → Casino search → Activity comparison → Provider decision → Watchlist. Local read-only workspace; no Slack token.'),React.createElement('button',{className:'rounded bg-cyan-800 px-3 py-2 text-white',onClick:open},'Open Aviator workspace'),React.createElement('p',{className:'text-xs text-slate-400'},message));
+}
 function UltimateMonitor({bridgeId,setBridgeId,bridgeMessage,bridgeConsent,setBridgeConsent,onAttach,attached,onClear,isLoading}) {
     const h=React.createElement;
     const [data,setData]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[monitor,setMonitor]=useState(false),[query,setQuery]=useState(''),[matches,setMatches]=useState(null),[incidentId,setIncidentId]=useState(''),[evidenceId,setEvidenceId]=useState('');
@@ -1212,6 +1217,7 @@ function App() {
                         d.id !== 'RB-AVIATOR-001' && d.id !== 'RB-AVIATOR-002' && d.id !== 'RB-SETANTABET-001' && (React.createElement("button", { onClick: () => persistKB(kbDocs.filter(x => x.id !== d.id)), className: "text-slate-400 hover:text-red-400" },
                             React.createElement(Trash2, { className: "w-4 h-4" })))),
                     React.createElement("pre", { className: "text-xs font-mono text-slate-300 bg-slate-950 p-3 rounded-lg max-h-56 overflow-y-auto whitespace-pre-wrap" }, d.content))))))) : (React.createElement("div", { className: "space-y-5" },
+                React.createElement(AviatorWorkspace, {bridgeId}),
                 React.createElement(UltimateMonitor, {bridgeId, setBridgeId, bridgeMessage, bridgeConsent, setBridgeConsent, onAttach: value => {setUltimateAttached(value);setActiveModeId('incident_investigator');setInputText('მოცემულ მტკიცებულებებზე დაყრდნობით გამოიძიე ინციდენტი ან აღწერე არჩეული პანელები. თუ მონაცემები საკმარისია, მოამზადე მოკლე ქართული Jira კომენტარი. არ გამოიგონო მიზეზი, აღდგენის დრო ან რაოდენობა.');}, attached:ultimateAttached, onClear:()=>setUltimateAttached(null), isLoading}),
                 React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                     React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
